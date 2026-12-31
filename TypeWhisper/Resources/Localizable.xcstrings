@@ -84237,6 +84237,40 @@
         }
       }
     },
+    "Errors and messages stay visible as usual." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ошибки и сообщения отображаются как обычно."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fehler und Meldungen bleiben wie gewohnt sichtbar."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los errores y los mensajes se siguen mostrando como de costumbre."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エラーやメッセージはこれまでどおり表示されます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "错误和消息仍会像往常一样显示。"
+          }
+        }
+      }
+    },
     "Errors still appear briefly so you can react to them." : {
       "localizations" : {
         "ru" : {
@@ -89575,6 +89609,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "清除输出文件夹"
+          }
+        }
+      }
+    },
+    "Hide indicator right after inserting" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрывать индикатор сразу после вставки"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anzeige nach dem Einfügen sofort ausblenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar el indicador justo después de insertar el texto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テキストの挿入後すぐにインジケーターを非表示にする"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "插入文本后立即隐藏指示器"
           }
         }
       }

@@ -137,6 +137,40 @@
         }
       }
     },
+    "Dismiss": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schließen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閉じる"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭"
+          }
+        }
+      }
+    },
     "Hide API key": {
       "localizations": {
         "es": {
@@ -425,6 +459,108 @@
           "stringUnit": {
             "state": "translated",
             "value": "显示 API 密钥"
+          }
+        }
+      }
+    },
+    "Some uploaded data could not be confirmed as deleted from your OpenAI account. If you dismiss this, check Storage in your OpenAI account yourself.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei einigen hochgeladenen Daten ist nicht bestätigt, dass sie aus deinem OpenAI-Konto gelöscht wurden. Wenn du den Hinweis schließt, prüfe den Speicher (Storage) in deinem OpenAI-Konto selbst."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo confirmar la eliminación de algunos datos subidos a tu cuenta de OpenAI. Si descartas este aviso, revisa tú mismo la sección Storage de tu cuenta de OpenAI."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アップロードした一部のデータについて、OpenAIアカウントからの削除を確認できませんでした。この通知を閉じる場合は、OpenAIアカウントのStorageをご自身で確認してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось подтвердить удаление части загруженных данных из вашего аккаунта OpenAI. Если закрыть это уведомление, проверьте раздел Storage в аккаунте OpenAI самостоятельно."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法确认部分已上传的数据已从你的 OpenAI 账户中删除。如果关闭此提示，请自行检查 OpenAI 账户中的 Storage。"
+          }
+        }
+      }
+    },
+    "The change could not be saved on this Mac, so nothing was changed or deleted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Änderung konnte auf diesem Mac nicht gespeichert werden. Es wurde nichts geändert oder gelöscht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo guardar el cambio en este Mac, así que no se modificó ni eliminó nada."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このMacに変更を保存できなかったため、何も変更または削除されていません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось сохранить изменение на этом Mac, поэтому ничего не изменено и не удалено."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法在此 Mac 上保存更改，因此未更改或删除任何内容。"
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut versuchen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a intentarlo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再試行"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторить"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再试一次"
           }
         }
       }

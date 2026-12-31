@@ -3398,7 +3398,10 @@ final class TextInsertionService {
         guard setSelectedRange(range, on: element),
               let selected = captureFocusedTextState(for: element),
               selected.selectedRange == range,
-              beforeNSString.isEqual(to: selected.value) else { return .notApplied }
+              beforeNSString.isEqual(to: selected.value) else {
+            restoreSelection(of: expectedState, ifStillSelected: range)
+            return .notApplied
+        }
 
         // Inspect the result even if AX reports failure: the setter result alone
         // cannot establish whether the target application changed its document.
@@ -3406,7 +3409,19 @@ final class TextInsertionService {
         guard let after = captureFocusedTextState(for: element)?.value else { return .unverified }
         let expectedAfter = beforeNSString.replacingCharacters(in: range, with: text) as NSString
         if expectedAfter.isEqual(to: after) { return .verified }
-        return beforeNSString.isEqual(to: after) ? .notApplied : .unverified
+        guard beforeNSString.isEqual(to: after) else { return .unverified }
+        restoreSelection(of: expectedState, ifStillSelected: range)
+        return .notApplied
+    }
+
+    /// Puts the caret back after a write the app ignored. With the text still selected, the next
+    /// key press would replace it. A selection the user made meanwhile stays.
+    private func restoreSelection(of state: FocusedTextObservation, ifStillSelected range: NSRange) {
+        guard let caret = state.selectedRange, caret != range,
+              let current = captureFocusedTextState(for: state.element),
+              current.selectedRange == range,
+              (state.value as NSString).isEqual(to: current.value) else { return }
+        _ = setSelectedRange(caret, on: state.element)
     }
 
     private func setSelectedRange(_ range: NSRange, on element: AXUIElement) -> Bool {

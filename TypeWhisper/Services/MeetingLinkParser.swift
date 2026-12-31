@@ -12,7 +12,7 @@ struct MeetingLinkParser: Sendable {
     ) -> [CalendarMeetingCanonicalLink] {
         var links = Set<CalendarMeetingCanonicalLink>()
 
-        if let eventURL, let link = parse(url: eventURL) {
+        if let eventURL, let link = parseEventLink(eventURL.absoluteString) {
             links.insert(link)
         }
         for text in [location, notes].compactMap({ $0 }) {
@@ -29,13 +29,43 @@ struct MeetingLinkParser: Sendable {
 
     func parse(text: String) -> [CalendarMeetingCanonicalLink] {
         candidateStrings(in: text)
-            .compactMap(parse(candidate:))
+            .compactMap(parseEventLink)
             .reduce(into: Set<CalendarMeetingCanonicalLink>()) { $0.insert($1) }
             .sorted { $0.id < $1.id }
     }
 
+    /// The call at an address, such as that of a browser tab. The page of a link checker
+    /// is no call yet, so it does not count here.
     func parse(url: URL) -> CalendarMeetingCanonicalLink? {
         parse(candidate: url.absoluteString)
+    }
+
+    private func parseEventLink(_ candidate: String) -> CalendarMeetingCanonicalLink? {
+        parse(candidate: linkCheckerTarget(of: candidate) ?? candidate)
+    }
+
+    /// Outlook Safe Links and Google replace the links in invitations with their own
+    /// address, which carries the original one. That one then has to pass the same rules
+    /// as any other link. Only one level is unwrapped.
+    private func linkCheckerTarget(of candidate: String) -> String? {
+        // Text copied from HTML keeps `&amp;`.
+        let candidate = candidate.replacingOccurrences(of: "&amp;", with: "&")
+        guard let components = URLComponents(string: candidate),
+              ["http", "https"].contains(components.scheme?.lowercased()),
+              components.user == nil, components.password == nil,
+              components.port == nil || components.port == 443,
+              let host = components.host?.lowercased() else {
+            return nil
+        }
+        let names: Set<String>
+        if host.hasSuffix(".safelinks.protection.outlook.com") {
+            names = ["url"]
+        } else if host == "www.google.com", components.path == "/url" {
+            names = ["q", "url"]
+        } else {
+            return nil
+        }
+        return components.queryItems?.first { names.contains($0.name.lowercased()) }?.value
     }
 
     private func candidateStrings(in text: String) -> [String] {
@@ -155,6 +185,12 @@ struct MeetingLinkParser: Sendable {
         let path = normalizedDecodedPath(components)
         if host == "teams.microsoft.com",
            let canonicalPath = canonicalTeamsPath(path, routePrefix: "/l/meetup-join/") {
+            return CalendarMeetingCanonicalLink(provider: .teams, identity: host + canonicalPath)
+        }
+        // Newer invitations only have this short form. Its passcode is in the query.
+        if host == "teams.microsoft.com",
+           let canonicalPath = canonicalTeamsPath(path, routePrefix: "/meet/"),
+           canonicalPath.range(of: #"^/meet/[0-9]+\z"#, options: .regularExpression) != nil {
             return CalendarMeetingCanonicalLink(provider: .teams, identity: host + canonicalPath)
         }
         if host == "teams.live.com",
