@@ -1623,7 +1623,12 @@ class PromptProcessingService: ObservableObject {
         let selector = NSSelectorFromString("triggerRestoreModel")
         guard nsPlugin.responds(to: selector) else { return }
 
-        nsPlugin.perform(selector)
+        // An earlier dictation may have started the load. Asked again, the MLX plugin would load the
+        // model a second time and drop the first result.
+        let activity = (plugin as? any PluginSettingsActivityReporting)?.currentSettingsActivity
+        if activity == nil || activity?.isError == true {
+            nsPlugin.perform(selector)
+        }
         for _ in 0..<300 {
             try Task.checkCancellation()
             try await Task.sleep(for: .milliseconds(100))

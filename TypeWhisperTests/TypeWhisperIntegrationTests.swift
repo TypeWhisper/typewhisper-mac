@@ -359,6 +359,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         var requiresExternalCredentials = true
         var unavailableReason: String?
         var restoreMakesAvailable = false
+        var currentSettingsActivity: PluginSettingsActivity?
         nonisolated(unsafe) private var _lastSystemPrompt: String?
         nonisolated(unsafe) private var _lastUserText: String?
         nonisolated(unsafe) private var _lastRequestedModel: String?
@@ -412,7 +413,6 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         var providerLegacyAliases: [String] { configuredProviderLegacyAliases }
         var isAvailable: Bool { available }
         var supportedModels: [PluginModelInfo] { models }
-        var currentSettingsActivity: PluginSettingsActivity? { nil }
 
         func process(systemPrompt: String, userText: String, model: String?) async throws -> String {
             try await resolveProcessOutcome(
@@ -20034,6 +20034,59 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             providerOverride: "Local LLM (MLX)"
         )
 
+        XCTAssertEqual(result, "processed")
+        XCTAssertEqual(plugin.restoreCount, 1)
+    }
+
+    /// The Local LLM (MLX) plugin loads the model a second time when it is asked again, and drops
+    /// the first result.
+    @MainActor
+    func testPromptProcessingWaitsForALocalModelThatLoadsAlready() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        let previousManager = PluginManager.shared
+        defer {
+            PluginManager.shared = previousManager
+            TestSupport.remove(appSupportDirectory)
+        }
+        PluginManager.shared = PluginManager(appSupportDirectory: appSupportDirectory)
+
+        let plugin = MockLLMProviderPlugin()
+        plugin.available = false
+        plugin.configuredProviderName = "Local LLM (MLX)"
+        plugin.requiresExternalCredentials = false
+        PluginManager.shared.loadedPlugins = [
+            LoadedPlugin(
+                manifest: PluginManifest(
+                    id: "com.typewhisper.mock.local-llm",
+                    name: "Mock Local LLM",
+                    version: "1.0.0",
+                    principalClass: "APIRouterMockLLMProviderPlugin"
+                ),
+                instance: plugin,
+                bundle: Bundle.main,
+                sourceURL: appSupportDirectory,
+                isEnabled: true
+            )
+        ]
+        let service = PromptProcessingService()
+
+        // A load that failed is started again.
+        plugin.currentSettingsActivity = PluginSettingsActivity(message: "Out of memory", isError: true)
+        plugin.restoreMakesAvailable = true
+        _ = try await service.process(prompt: "Fix grammar", text: "hello world", providerOverride: "Local LLM (MLX)")
+        XCTAssertEqual(plugin.restoreCount, 1)
+
+        plugin.available = false
+        plugin.currentSettingsActivity = PluginSettingsActivity(message: "Preparing model")
+        let request = Task {
+            try await service.process(prompt: "Fix grammar", text: "hello world", providerOverride: "Local LLM (MLX)")
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(plugin.restoreCount, 1)
+        XCTAssertEqual(plugin.processCallCount, 1)
+        plugin.currentSettingsActivity = nil
+        plugin.available = true
+        let result = try await request.value
         XCTAssertEqual(result, "processed")
         XCTAssertEqual(plugin.restoreCount, 1)
     }
