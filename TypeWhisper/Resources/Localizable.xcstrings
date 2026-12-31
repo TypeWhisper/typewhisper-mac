@@ -86723,30 +86723,30 @@
         }
       }
     },
-    "Automatic fallback requires a commercial license or active supporter status." : {
+    "Automatic fallback requires a commercial license, an active Premium account or active supporter status." : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Для автоматического резервного распознавания требуется коммерческая лицензия или активный статус Supporter."
+            "value" : "Для автоматического резервного распознавания требуется коммерческая лицензия, активная учётная запись Premium или активный статус Supporter."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El respaldo automático requiere una licencia comercial o un estado de Supporter activo."
+            "value" : "El respaldo automático requiere una licencia comercial, una cuenta Premium activa o un estado de Supporter activo."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自動フォールバックには商用ライセンスまたは有効なサポーターステータスが必要です。"
+            "value" : "自動フォールバックには商用ライセンス、有効なPremiumアカウント、または有効なサポーターステータスが必要です。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自动回退需要商业许可证或有效的支持者身份。"
+            "value" : "自动回退需要商业许可证、有效的高级版账户或有效的支持者身份。"
           }
         }
       }

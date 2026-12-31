@@ -335,7 +335,8 @@ final class ServiceContainer: ObservableObject {
             historyService: historyService,
             audioFileService: audioFileService,
             usageStatisticsRecorder: usageStatisticsService,
-            licenseService: licenseService
+            licenseService: licenseService,
+            premiumAccountService: premiumAccountService
         )
         dictationRecoveryViewModel = recoveryViewModel
         settingsViewModel = SettingsViewModel(modelManager: modelManagerService)

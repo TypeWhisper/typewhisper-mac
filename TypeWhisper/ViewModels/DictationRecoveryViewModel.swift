@@ -127,6 +127,7 @@ final class DictationRecoveryViewModel: ObservableObject {
     private let historyService: HistoryService
     private let usageStatisticsRecorder: UsageStatisticsRecording?
     private let licenseService: LicenseService?
+    private let premiumAccountService: PremiumAccountService?
     private let audioSamplesLoader: AudioSamplesLoader
     private let transcriptionRunner: TranscriptionRunner
     private let engineReadinessChecker: EngineReadinessChecker?
@@ -141,6 +142,7 @@ final class DictationRecoveryViewModel: ObservableObject {
         audioFileService: AudioFileService,
         usageStatisticsRecorder: UsageStatisticsRecording? = nil,
         licenseService: LicenseService? = nil,
+        premiumAccountService: PremiumAccountService? = nil,
         defaults: UserDefaults = .standard,
         audioSamplesLoader: AudioSamplesLoader? = nil,
         transcriptionRunner: TranscriptionRunner? = nil,
@@ -151,6 +153,7 @@ final class DictationRecoveryViewModel: ObservableObject {
         self.historyService = historyService
         self.usageStatisticsRecorder = usageStatisticsRecorder
         self.licenseService = licenseService
+        self.premiumAccountService = premiumAccountService
         self.defaults = defaults
         self.audioSamplesLoader = audioSamplesLoader ?? { [audioFileService] url in
             try await audioFileService.loadAudioSamples(from: url)
@@ -195,6 +198,13 @@ final class DictationRecoveryViewModel: ObservableObject {
             .store(in: &cancellables)
 
         licenseService?.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.objectWillChange.send()
+            }
+            .store(in: &cancellables)
+
+        premiumAccountService?.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.objectWillChange.send()
@@ -272,8 +282,11 @@ final class DictationRecoveryViewModel: ObservableObject {
         resolvedEngine?.supportedLanguages(forModel: selectedModel).sorted() ?? []
     }
 
+    /// A Commercial license, Supporter status or an active Premium account. Without them the
+    /// fallback and the race do not start; their settings stay as they are.
     var canUseAutomaticFallback: Bool {
-        licenseService?.canUseProTranscriptionFallback ?? false
+        (licenseService?.canUseProTranscriptionFallback ?? false)
+            || (premiumAccountService?.hasPremiumEntitlement ?? false)
     }
 
     var automaticFallbackUnavailableMessage: String? {
@@ -285,8 +298,8 @@ final class DictationRecoveryViewModel: ObservableObject {
         )
         #else
         return localizedAppText(
-            "Automatic fallback requires a commercial license or active supporter status.",
-            de: "Automatischer Fallback benötigt eine kommerzielle Lizenz oder aktiven Supporter-Status."
+            "Automatic fallback requires a commercial license, an active Premium account or active supporter status.",
+            de: "Automatischer Fallback benötigt eine kommerzielle Lizenz, ein aktives Premium-Konto oder aktiven Supporter-Status."
         )
         #endif
     }
