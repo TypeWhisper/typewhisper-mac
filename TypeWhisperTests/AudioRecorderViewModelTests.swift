@@ -596,6 +596,36 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertEqual(input.result.segments.map(\.text), ["Fenelbay runs the build.", "Ship Fenelbay today."])
     }
 
+    func testCorrectionAcrossSegmentsReachesTheSegmentsAndKeepsOtherTimes() {
+        let dictionary = DictionaryService(appSupportDirectory: makeTemporaryDirectory())
+        dictionary.addEntry(type: .correction, original: "Fennel Bay", replacement: "Fenelbay", caseSensitive: true)
+        func corrected(_ text: String, _ segments: [(String, String?)]) -> [TranscriptionSegment] {
+            TranscriptionResult(
+                text: text, detectedLanguage: "en", duration: 4, processingTime: 0, engineUsed: "test",
+                segments: segments.enumerated().map { index, segment in
+                    TranscriptionSegment(
+                        text: segment.0, start: Double(index), end: Double(index) + 0.9, speakerLabel: segment.1
+                    )
+                }
+            ).applyingCorrections(using: dictionary, language: "en").segments
+        }
+        let text = "Good morning. We ship Fennel Bay today. Thanks."
+        let parts = ["Good morning.", "We ship Fennel", "Bay today.", "Thanks."]
+
+        let joined = corrected(text, parts.map { ($0, nil) })
+        XCTAssertEqual(joined.map(\.text), ["Good morning.", "We ship Fenelbay today.", "Thanks."])
+        XCTAssertEqual(joined.map(\.start), [0, 1, 3])
+        XCTAssertEqual(joined.map(\.end), [0.9, 2.9, 3.9])
+        XCTAssertEqual(dictionary.corrections.first?.usageCount, 1)
+
+        // Two people never share a segment.
+        XCTAssertEqual(corrected(text, zip(parts, ["A", "A", "B", "B"]).map { ($0, $1) }).map(\.text), parts)
+
+        // A rule that changes the end of every segment is no reason to join them.
+        dictionary.addEntry(type: .correction, original: "$", replacement: " End", isRegex: true)
+        XCTAssertEqual(corrected("One. Two. Three. Four.", ["One.", "Two.", "Three.", "Four."].map { ($0, nil) }).prefix(2).map(\.start), [0, 1])
+    }
+
     func testLivePreviewStandingInForTheTranscriptCarriesDictionaryCorrections() async throws {
         try preserveStandardDefaults()
         let dictionary = DictionaryService(appSupportDirectory: makeTemporaryDirectory())

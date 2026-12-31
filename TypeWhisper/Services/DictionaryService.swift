@@ -2271,9 +2271,9 @@ extension TranscriptionResult {
     /// dictation pipeline uses. `language` is the transcript's language code, if known.
     @MainActor
     func applyingCorrections(using dictionaryService: DictionaryService, language: String?) -> TranscriptionResult {
+        let segmentTexts = dictionaryService.rewriteSpokenEmailAddresses(inSegments: segments.map(\.text))
         let correctedTexts = dictionaryService.applyCorrections(
-            to: [dictionaryService.rewriteSpokenEmailAddresses(in: text)]
-                + dictionaryService.rewriteSpokenEmailAddresses(inSegments: segments.map(\.text)),
+            to: [dictionaryService.rewriteSpokenEmailAddresses(in: text)] + segmentTexts,
             language: language
         )
         let correctedSegments = zip(segments, correctedTexts.dropFirst()).map { segment, correctedText in
@@ -2292,8 +2292,59 @@ extension TranscriptionResult {
             duration: duration,
             processingTime: processingTime,
             engineUsed: engineUsed,
-            segments: correctedSegments,
+            segments: joiningSegmentsSplitInsideCorrections(
+                correctedSegments,
+                uncorrected: segmentTexts,
+                correctedText: correctedTexts.first ?? text,
+                using: dictionaryService,
+                language: language
+            ),
             words: words
         )
+    }
+
+    /// Joins neighbouring segments when a correction matched across their boundary, such as
+    /// `Fennel` | `Bay`. The transcript by speaker is built from the segments, so it would
+    /// otherwise bring back the text that the correction replaced. Other segments keep their times.
+    @MainActor
+    private func joiningSegmentsSplitInsideCorrections(
+        _ corrected: [TranscriptionSegment],
+        uncorrected: [String],
+        correctedText: String,
+        using dictionaryService: DictionaryService,
+        language: String?
+    ) -> [TranscriptionSegment] {
+        func letters(_ string: String) -> String { String(string.filter { !$0.isWhitespace }) }
+        let transcript = letters(correctedText)
+        guard letters(corrected.map(\.text).joined()) != transcript else { return corrected }
+
+        let trimmed = uncorrected.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        // Chinese and Japanese segments follow each other without a space.
+        let separator = trimmed.joined() == text.trimmingCharacters(in: .whitespacesAndNewlines) ? "" : " "
+        var joined: [TranscriptionSegment] = []
+        var lastUncorrected = ""
+        for (segment, next) in zip(corrected, trimmed) {
+            if let last = joined.last, last.speakerLabel == segment.speakerLabel {
+                let both = lastUncorrected + separator + next
+                let correctedBoth = dictionaryService.previewCorrections(to: both, language: language)
+                // A rule for the end of a text matches in every segment. Only what the whole
+                // transcript also holds is a correction across the boundary.
+                if letters(correctedBoth) != letters(last.text + segment.text),
+                   transcript.contains(letters(correctedBoth)) {
+                    joined[joined.count - 1] = TranscriptionSegment(
+                        text: correctedBoth,
+                        start: last.start,
+                        end: segment.end,
+                        speakerLabel: last.speakerLabel,
+                        speakerConfidence: last.speakerConfidence
+                    )
+                    lastUncorrected = both
+                    continue
+                }
+            }
+            joined.append(segment)
+            lastUncorrected = next
+        }
+        return joined
     }
 }
