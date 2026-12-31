@@ -359,7 +359,8 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         var requiresExternalCredentials = true
         var unavailableReason: String?
         var restoreMakesAvailable = false
-        var currentSettingsActivity: PluginSettingsActivity?
+        nonisolated(unsafe) private var _currentSettingsActivity: PluginSettingsActivity?
+        nonisolated(unsafe) private var _activityReadCount = 0
         nonisolated(unsafe) private var _lastSystemPrompt: String?
         nonisolated(unsafe) private var _lastUserText: String?
         nonisolated(unsafe) private var _lastRequestedModel: String?
@@ -395,6 +396,20 @@ final class TypeWhisperIntegrationTests: XCTestCase {
 
         var processCallCount: Int {
             requestLock.withLock { _processCallCount }
+        }
+
+        var activityReadCount: Int {
+            requestLock.withLock { _activityReadCount }
+        }
+
+        var currentSettingsActivity: PluginSettingsActivity? {
+            get {
+                requestLock.withLock {
+                    _activityReadCount += 1
+                    return _currentSettingsActivity
+                }
+            }
+            set { requestLock.withLock { _currentSettingsActivity = newValue } }
         }
 
         var queuedProcessOutcomes: [ProcessOutcome] {
@@ -20078,10 +20093,15 @@ final class TypeWhisperIntegrationTests: XCTestCase {
 
         plugin.available = false
         plugin.currentSettingsActivity = PluginSettingsActivity(message: "Preparing model")
+        let readsBefore = plugin.activityReadCount
         let request = Task {
             try await service.process(prompt: "Fix grammar", text: "hello world", providerOverride: "Local LLM (MLX)")
         }
-        try await Task.sleep(for: .milliseconds(300))
+        // The second look comes from the wait, so the request has decided against a new load by then.
+        for _ in 0..<500 where plugin.activityReadCount < readsBefore + 2 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertGreaterThanOrEqual(plugin.activityReadCount, readsBefore + 2)
         XCTAssertEqual(plugin.restoreCount, 1)
         XCTAssertEqual(plugin.processCallCount, 1)
         plugin.currentSettingsActivity = nil
@@ -20089,6 +20109,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         let result = try await request.value
         XCTAssertEqual(result, "processed")
         XCTAssertEqual(plugin.restoreCount, 1)
+        XCTAssertEqual(plugin.processCallCount, 2)
     }
 
     @MainActor
