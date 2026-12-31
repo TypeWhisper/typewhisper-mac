@@ -678,6 +678,7 @@ final class ServiceContainer: ObservableObject {
         dictionaryViewModel = DictionaryViewModel(
             dictionaryService: dictionaryService,
             licenseService: licenseService,
+            premiumAccountService: premiumAccountService,
             termPackRegistryService: termPackRegistryService,
             localTermPackStore: localTermPackStore,
             selectedTranscriptionEngine: { [modelManagerService] in

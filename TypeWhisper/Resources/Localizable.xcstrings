@@ -65641,30 +65641,36 @@
         }
       }
     },
-    "This industry term pack requires an active commercial license." : {
+    "This industry term pack requires a commercial license or an active Premium account." : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Branchen-Begriffspaket benötigt eine Commercial-Lizenz oder ein aktives Premium-Konto."
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Для этого отраслевого набора терминов требуется активная коммерческая лицензия."
+            "value" : "Для этого отраслевого набора терминов требуется коммерческая лицензия или активная учётная запись Premium."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Este paquete de términos del sector requiere una licencia comercial activa."
+            "value" : "Este paquete de términos del sector requiere una licencia comercial o una cuenta Premium activa."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "この業界用語パックには有効な商用ライセンスが必要です。"
+            "value" : "この業界用語パックには商用ライセンスまたは有効なPremiumアカウントが必要です。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此行业术语包需要有效的商业许可证。"
+            "value" : "此行业术语包需要商业许可证或有效的高级版账户。"
           }
         }
       }
