@@ -191,9 +191,13 @@ enum EnglishNumberWordParser {
         var current = first.value
         var index = first.nextIndex
         var lastScale: Int?
+        var largestScale = 0
+        var afterLargestScale = (value: 0, nextIndex: 0)
 
         while index < words.count, let scale = scaleValues[words[index]] {
             if let lastScale, scale > lastScale {
+                // In "five thousand million six thousand million" a second number starts behind the first "million".
+                guard scale > largestScale else { return afterLargestScale }
                 // "two thousand million": the larger scale counts everything before it.
                 total = (total + current) * scale
             } else {
@@ -202,6 +206,10 @@ enum EnglishNumberWordParser {
             lastScale = scale
             current = 0
             index += 1
+            if scale > largestScale {
+                largestScale = scale
+                afterLargestScale = (total, index)
+            }
 
             let groupIndex = joinsAnd ? indexAfterAnd(words, at: index) : index
             if let group = parseGroup(words, startingAt: groupIndex, joinsAnd: joinsAnd) {
@@ -231,7 +239,7 @@ enum EnglishNumberWordParser {
             value = base * 100
             index += 2
             consumed = true
-            if joinsAnd { index = indexAfterAnd(words, at: index) }
+            if joinsAnd, !isHundredCount(words, at: index + 1) { index = indexAfterAnd(words, at: index) }
             // In "two hundred three hundred" a second number starts here.
             if isHundredCount(words, at: index) { return (value, index) }
         }
@@ -255,10 +263,10 @@ enum EnglishNumberWordParser {
     }
 
     /// Steps over an "and" only when it leads to the rest of the same number, so that
-    /// "one hundred and counting" keeps its "and" and "one hundred and two hundred" stays two numbers.
+    /// "one hundred and counting" keeps its "and".
     private static func indexAfterAnd(_ words: [String], at index: Int) -> Int {
         let next = index + 1
-        guard next < words.count, words[index] == "and", !isHundredCount(words, at: next) else { return index }
+        guard next < words.count, words[index] == "and" else { return index }
         let word = words[next]
         let continuesNumber = smallNumberValue(word) != nil || tensValues[word] != nil
             || ordinalUnitValues[word] != nil || standaloneOrdinalValues[word].map { $0 < 100 } == true

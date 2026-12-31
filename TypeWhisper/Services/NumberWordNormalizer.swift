@@ -193,8 +193,8 @@ enum NumberWordNormalizer {
         let normalizeWord: (String) -> String
         let parse: ([String]) -> ParsedWords?
 
-        /// The value of a single word, such as 2 for "two".
-        func value(of word: String) -> Int? { parse([word])?.magnitude }
+        /// The value of a single word, such as 2 for "two" and for "2".
+        func value(of word: String) -> Int? { Int(word) ?? parse([word])?.magnitude }
     }
 
     private static func latinWordParser(for languageCode: String) -> LatinWordParser? {
@@ -391,6 +391,17 @@ enum NumberWordNormalizer {
             normalizedWord(at: $0.tokenIndex, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords)
         }
 
+        /// Whether the "and" of "between … and …" is still to come, as in "between one hundred and fifty dollars and …".
+        func endsRange(behind count: Int) -> Bool {
+            (count..<min(count + 4, words.count)).contains { index in
+                guard words[index] == "and" else { return false }
+                if index == count { return true }
+                let next = candidates[index].tokenIndex + 2
+                return tokens.indices.contains(next) && (tokens[next].isDigit
+                    || index + 1 < words.count && wordParser.value(of: words[index + 1]) != nil)
+            }
+        }
+
         var parsed = wordParser.parse(words)
         if let number = parsed, number.isOrdinal, number.consumedWords > 1 {
             // "twenty first-class seats": "first" belongs to the word behind the hyphen.
@@ -405,7 +416,7 @@ enum NumberWordNormalizer {
                   normalizedWord(
                       at: index - 2, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords
                   ) == "between",
-                  words.dropFirst(number.consumedWords).first != "and" {
+                  !endsRange(behind: number.consumedWords) {
             // "between one hundred and one thousand": the "and" separates two numbers.
             parsed = EnglishNumberWordParser.parse(normalizedWords: words, joinsAnd: false)
         }
@@ -454,7 +465,7 @@ enum NumberWordNormalizer {
         normalizedWords: inout [String?]
     ) -> NumberWordSurroundings {
         func word(at index: Int) -> String? {
-            guard tokens.indices.contains(index), tokens[index].isWord else { return nil }
+            guard tokens.indices.contains(index), tokens[index].isWord || tokens[index].isDigit else { return nil }
             return normalizedWord(at: index, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords)
         }
         func separator(at index: Int) -> String? {
