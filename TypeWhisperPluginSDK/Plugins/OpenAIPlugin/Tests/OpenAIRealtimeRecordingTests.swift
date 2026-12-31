@@ -156,7 +156,7 @@ final class OpenAIRealtimeRecordingTests: XCTestCase {
         }
     }
 
-    func testLongRecordingIsSilentOnlyIfEveryPieceIs() async throws {
+    func testRecordingPieceIsSilentOnlyWithAnExplicitEmptyTranscript() async throws {
         let silence = try await dictate(
             onCommit: [Event("completed", item: "item", ["transcript": ""])], recordingSeconds: 12
         )
@@ -166,6 +166,42 @@ final class OpenAIRealtimeRecordingTests: XCTestCase {
             XCTFail("Expected an error")
         } catch PluginTranscriptionError.apiError(let message) {
             XCTAssertEqual(message, "Realtime API returned no transcript")
+        }
+    }
+
+    func testRecordingIsSilentOnlyIfEveryPieceIs() async throws {
+        for silentPieces in [1, 2] {
+            let openedPieces = OSAllocatedUnfairLock(initialState: 0)
+            let transcribe = {
+                try await OpenAIRealtimeRecording.transcribe(
+                    self.speech(seconds: 30), chunkSampleCount: 16_000, onProgress: { _ in true }
+                ) { isRecordingPiece, _ in
+                    let collector = OpenAIRealtimeTranscriptCollector()
+                    let piece = openedPieces.withLock { $0 += 1; return $0 }
+                    if piece <= silentPieces {
+                        await collector.willCommit()
+                        try await collector.applyEvent(Data(
+                            #"{"type":"conversation.item.input_audio_transcription.completed","transcript":""}"#.utf8
+                        ))
+                    }
+                    return OpenAIRealtimeTranscriptionSession(
+                        webSocketTask: nil, receiveTask: nil, collector: collector,
+                        language: "en", isRecordingPiece: isRecordingPiece, onProgress: { _ in true }
+                    )
+                }
+            }
+            if silentPieces == 2 {
+                let result = try await transcribe()
+                XCTAssertEqual(result.text, "")
+            } else {
+                do {
+                    _ = try await transcribe()
+                    XCTFail("Expected an error")
+                } catch PluginTranscriptionError.apiError(let message) {
+                    XCTAssertEqual(message, "Realtime API returned no transcript")
+                }
+            }
+            XCTAssertEqual(openedPieces.withLock { $0 }, 2)
         }
     }
 
