@@ -29175,9 +29175,16 @@ extension TypeWhisperIntegrationTests {
     /// The event names two calls. Only the one the menu opens may end the recording.
     @MainActor
     func testRecordingFromMenuStopsOnlyWithTheCallItOpened() async throws {
-        for (url, stops) in [("https://zoom.us/j/123456789", true), ("https://acme.webex.com/meet/jane", false)] {
+        let cases: [(url: String, onlyInCopy: Bool, stops: Bool)] = [
+            ("https://zoom.us/j/123456789", false, true),
+            // The accepted event has no link, so the menu opens the one of its copy.
+            ("https://zoom.us/j/123456789", true, true),
+            ("https://acme.webex.com/meet/jane", false, false),
+        ]
+        for (url, onlyInCopy, stops) in cases {
             try await withMenuMeeting(
-                startMode: .automatic, url: url, notes: "https://zoom.us/j/123456789"
+                startMode: .automatic, inTwoCalendars: onlyInCopy, onlyCopyHasLink: onlyInCopy,
+                url: url, notes: "https://zoom.us/j/123456789"
             ) { menu in
                 menu.controller.setAutoStopEnabled(true)
                 await menu.controller.testingRefresh()
@@ -29295,6 +29302,7 @@ extension TypeWhisperIntegrationTests {
         stored: Bool? = nil,
         hasPremium: Bool = true,
         inTwoCalendars: Bool = false,
+        onlyCopyHasLink: Bool = false,
         minutesEarly: Double = 0,
         url: String = "https://zoom.us/j/123456789",
         notes: String? = nil,
@@ -29342,18 +29350,24 @@ extension TypeWhisperIntegrationTests {
                 eventIdentifier: identifier, title: "Design Review",
                 startDate: start, endDate: start.addingTimeInterval(3600)
             )
+            event.participationStatus = .accepted
+            if onlyCopyHasLink {
+                event.externalIdentifier = "invitation"
+                event.hasOtherParticipants = true
+                if identifier == "scheduled" { return event }
+                event.participationStatus = .pending
+            }
             event.url = URL(string: url)
             event.notes = notes
-            event.participationStatus = .accepted
             return event
         }
         let events = MenuMeetingEventProvider(
             authorization: authorization,
-            occurrences: copies.map { event in
+            occurrences: copies.filter { $0.url != nil }.map { event in
                 CalendarMeetingOccurrence(
                     eventIdentifier: event.eventIdentifier, occurrenceStart: start, startDate: start,
                     endDate: event.endDate, title: event.title, calendarID: "calendar",
-                    participationStatus: .accepted,
+                    participationStatus: event.participationStatus,
                     meetingLinks: MeetingLinkParser().parse(eventURL: event.url, location: nil, notes: event.notes)
                 )
             },

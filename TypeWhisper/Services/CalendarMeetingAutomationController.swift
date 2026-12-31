@@ -731,9 +731,10 @@ final class CalendarMeetingAutomationController: ObservableObject {
     /// The link automation follows this meeting's call by, nil when it does not watch it.
     /// Only the call the menu opens counts: another link in the event is another call.
     private func automationLink(for meeting: UpcomingMeeting) -> CalendarMeetingCanonicalLink? {
-        guard let occurrence = currentOccurrences.first(where: { $0.id == meeting.id }),
-              let opened = meeting.joinLink.flatMap({ MeetingLinkParser().parse(url: $0.url) }),
-              occurrence.meetingLinks.contains(opened) else { return nil }
+        guard let opened = meeting.joinLink.flatMap({ MeetingLinkParser().parse(url: $0.url) }),
+              currentOccurrences.contains(where: {
+                  meeting.copyIDs.contains($0.id) && $0.meetingLinks.contains(opened)
+              }) else { return nil }
         return opened
     }
 

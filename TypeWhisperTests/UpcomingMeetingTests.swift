@@ -104,6 +104,30 @@ final class UpcomingMeetingTests: XCTestCase {
         XCTAssertEqual(meetings.map(\.copyIDs.count), [2, 1])
     }
 
+    func testAMeetingWithoutALinkTakesTheOneOfItsCopy() {
+        let accepted = event("Accepted", startsIn: 10, link: nil) {
+            $0.externalIdentifier = "uid-1"
+            $0.hasOtherParticipants = true
+            $0.participationStatus = .accepted
+        }
+        let pending = event("Pending", startsIn: 10, link: zoom(1)) {
+            $0.externalIdentifier = "uid-1"
+            $0.participationStatus = .pending
+        }
+        let sameCall = event("Same call", startsIn: 10, link: zoom(1)) { $0.participationStatus = .pending }
+        let meetings = UpcomingMeeting.meetings(in: [accepted, pending, sameCall])
+        XCTAssertEqual(meetings.map(\.title), ["Accepted"])
+        XCTAssertEqual(meetings.first?.joinLink?.url.absoluteString, zoom(1))
+        XCTAssertEqual(meetings.first?.copyIDs.count, 3)
+
+        // A call that is shown already does not appear a second time.
+        var shown = sameCall
+        shown.participationStatus = .accepted
+        XCTAssertEqual(
+            UpcomingMeeting.meetings(in: [accepted, pending, shown]).compactMap(\.joinLink).count, 1
+        )
+    }
+
     func testEveryOccurrenceOfASeriesStandsForItself() {
         let day = 24.0 * 60
         func occurrence(_ minutes: Double, configure: (inout CalendarEventSnapshot) -> Void = { _ in }) -> CalendarEventSnapshot {

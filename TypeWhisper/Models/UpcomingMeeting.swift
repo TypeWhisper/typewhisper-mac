@@ -43,7 +43,7 @@ struct UpcomingMeeting: Identifiable, Equatable, Sendable, CalendarDataRedacting
     let participationStatus: CalendarMeetingParticipationStatus
     /// Nil for a meeting in a room or with a service TypeWhisper does not know: it can be
     /// recorded, but not opened.
-    let joinLink: MeetingJoinLink?
+    private(set) var joinLink: MeetingJoinLink?
     /// Links a recording to the event.
     let transcriptMetadata: CalendarMeetingTranscriptMetadata
 
@@ -63,8 +63,8 @@ struct UpcomingMeeting: Identifiable, Equatable, Sendable, CalendarDataRedacting
             .compactMap(invitationKey))
 
         var meetings: [UpcomingMeeting] = []
-        // Where in `meetings` an invitation or call is. A copy adds none of its own: with
-        // another link than the meeting shown, it would hide the event that has that link.
+        // Where in `meetings` an invitation or call is. The call of a copy counts only when
+        // the meeting shown takes its link over, or it would hide the event that has it.
         var places: [String: Int] = [:]
         events
             .filter { event in
@@ -80,12 +80,17 @@ struct UpcomingMeeting: Identifiable, Equatable, Sendable, CalendarDataRedacting
             }
             .sorted { isOrderedBefore($0.meeting, $1.meeting) }
             .forEach { event, meeting in
-                let keys = [
-                    invitationKey(event).map { "invitation\u{0}\($0)" },
-                    meeting.joinLink.map { "call\u{0}\($0.identity)\u{0}\(event.startDate.timeIntervalSince1970)" },
-                ].compactMap { $0 }
+                let call = meeting.joinLink.map {
+                    "call\u{0}\($0.identity)\u{0}\(event.startDate.timeIntervalSince1970)"
+                }
+                let keys = [invitationKey(event).map { "invitation\u{0}\($0)" }, call].compactMap { $0 }
                 let known = Set(keys.compactMap { places[$0] })
                 for place in known { meetings[place].copyIDs.insert(meeting.id) }
+                if let call, places[call] == nil,
+                   let place = known.first, meetings[place].joinLink == nil {
+                    meetings[place].joinLink = meeting.joinLink
+                    places[call] = place
+                }
                 guard known.isEmpty else { return }
                 for key in keys { places[key] = meetings.endIndex }
                 meetings.append(meeting)
