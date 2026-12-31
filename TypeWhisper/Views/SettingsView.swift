@@ -110,7 +110,8 @@ struct SettingsView: View {
         case "hotkeys": return .hotkeys
         case "file-transcription", "file-transcription-queue": return .fileTranscription
         case "speakers": return .speakers
-        case "recorder", "recorder-queue", "recorder-folders", "recorder-folder-unavailable", "recorder-meetings":
+        case "recorder", "recorder-queue", "recorder-folders", "recorder-folder-unavailable", "recorder-meetings",
+             "recording-notice", "automation-notice":
             return .recorder
         case "history": return .history
         case "statistics": return .statistics

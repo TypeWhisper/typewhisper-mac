@@ -75666,6 +75666,406 @@
         }
       }
     },
+    "recordingNotice.automatic.existing.message" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper records your meetings on its own, including the voices of the other people. Tell them beforehand, and leave this on only if they agree. The rules differ from place to place, and it is up to you to follow them."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper nimmt deine Meetings von selbst auf, auch die Stimmen der anderen. Sag ihnen vorher Bescheid und lass das nur eingeschaltet, wenn sie einverstanden sind. Die Regeln sind von Ort zu Ort verschieden, und du musst selbst darauf achten."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisperは、ほかの参加者の声を含めてミーティングを自動で録音します。事前に伝え、同意を得られる場合だけオンのままにしてください。ルールは地域によって異なるため、ご自身で確認してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper 会自动录制你的会议，包括其他人的声音。请事先告诉他们，只有在他们同意时才保持开启。各地的规定不同，需要你自行遵守。"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper graba tus reuniones por sí solo, incluidas las voces de las demás personas. Avísales con antelación y deja esta opción activada solo si están de acuerdo. Las normas cambian de un lugar a otro y te corresponde a ti cumplirlas."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper сам записывает ваши встречи, включая голоса других людей. Предупредите их заранее и оставляйте это включённым, только если они согласны. Правила в разных местах отличаются, и соблюдать их нужно вам."
+          }
+        }
+      }
+    },
+    "recordingNotice.automatic.existing.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recordings start without asking you"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahmen starten ohne Rückfrage"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録音は確認なしで始まります"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录音会自动开始，不会询问"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las grabaciones empiezan sin preguntarte"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись начинается без вопроса"
+          }
+        }
+      }
+    },
+    "recordingNotice.automatic.message" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From now on, TypeWhisper records your meetings on its own, including the voices of the other people. Tell them beforehand, and turn this on only if they agree. The rules differ from place to place, and it is up to you to follow them."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper nimmt deine Meetings ab jetzt von selbst auf, auch die Stimmen der anderen. Sag ihnen vorher Bescheid und schalte das nur ein, wenn sie einverstanden sind. Die Regeln sind von Ort zu Ort verschieden, und du musst selbst darauf achten."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisperは今後、ほかの参加者の声を含めてミーティングを自動で録音します。事前に伝え、同意を得られる場合だけオンにしてください。ルールは地域によって異なるため、ご自身で確認してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从现在起，TypeWhisper 会自动录制你的会议，包括其他人的声音。请事先告诉他们，只有在他们同意时才开启。各地的规定不同，需要你自行遵守。"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A partir de ahora, TypeWhisper graba tus reuniones por sí solo, incluidas las voces de las demás personas. Avísales con antelación y activa esta opción solo si están de acuerdo. Las normas cambian de un lugar a otro y te corresponde a ti cumplirlas."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С этого момента TypeWhisper сам записывает ваши встречи, включая голоса других людей. Предупредите их заранее и включайте это, только если они согласны. Правила в разных местах отличаются, и соблюдать их нужно вам."
+          }
+        }
+      }
+    },
+    "recordingNotice.automatic.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recordings will start without asking you"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahmen starten künftig ohne Rückfrage"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今後は確認なしで録音が始まります"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今后录音会自动开始，不再询问"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las grabaciones empezarán sin preguntarte"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись будет начинаться без вопроса"
+          }
+        }
+      }
+    },
+    "recordingNotice.automatic.turnOn" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einschalten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オンにする"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开启"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить"
+          }
+        }
+      }
+    },
+    "recordingNotice.gotIt" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Got It"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verstanden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "了解"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "知道了"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entendido"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Понятно"
+          }
+        }
+      }
+    },
+    "recordingNotice.message" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper also records the voices of the other people. Tell them before you start, and record only if they agree. The rules differ from place to place, and it is up to you to follow them."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper nimmt auch die Stimmen der anderen auf. Sag ihnen vorher Bescheid und nimm nur auf, wenn sie einverstanden sind. Die Regeln sind von Ort zu Ort verschieden, und du musst selbst darauf achten."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisperはほかの参加者の声も録音します。開始する前に伝え、同意を得られた場合だけ録音してください。ルールは地域によって異なるため、ご自身で確認してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper 也会录下其他人的声音。请在开始前告诉他们，只有在他们同意时才录音。各地的规定不同，需要你自行遵守。"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper también graba las voces de las demás personas. Avísales antes de empezar y graba solo si están de acuerdo. Las normas cambian de un lugar a otro y te corresponde a ti cumplirlas."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper записывает и голоса других людей. Предупредите их до начала и записывайте, только если они согласны. Правила в разных местах отличаются, и соблюдать их нужно вам."
+          }
+        }
+      }
+    },
+    "recordingNotice.once" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper shows this only once."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper zeigt das nur einmal."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この案内が表示されるのは一度だけです。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper 只显示一次此提示。"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper muestra esto solo una vez."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper показывает это только один раз."
+          }
+        }
+      }
+    },
+    "recordingNotice.record" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnehmen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録音"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录制"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grabar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записать"
+          }
+        }
+      }
+    },
+    "recordingNotice.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Does everyone know you are recording?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wissen alle, dass du aufnimmst?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録音することを全員が知っていますか？"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大家都知道你在录音吗？"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Saben todos que estás grabando?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все знают, что вы записываете?"
+          }
+        }
+      }
+    },
     "calendarMeeting.settings.privacy" : {
       "localizations" : {
         "ru" : {

@@ -387,6 +387,7 @@ final class CalendarMeetingAutomationController: ObservableObject {
         enabledProviders = hasPremiumAccess ? Set(MeetingProvider.allCases) : []
         calendarAuthorization = hasPremiumAccess ? .fullAccess : .notDetermined
         showsNextMeetingInMenu = hasPremiumAccess
+        if AppConstants.screenshotState != "automation-notice" { recordingNotices.confirm(.automaticRecording) }
         notificationAuthorization = hasPremiumAccess ? .authorized : .notDetermined
         self.calendars = hasPremiumAccess ? calendars : []
         isAutomationActive = hasPremiumAccess
@@ -464,6 +465,23 @@ final class CalendarMeetingAutomationController: ObservableObject {
     func installNotificationRouterIfNeeded() {
         guard CalendarMeetingNotificationService.shouldInstallRouter(defaults: defaults) else { return }
         ensureNotificationRouterInstalled()
+    }
+
+    var recordingNotices: MeetingRecordingNotices { recorderViewModel.recordingNotices }
+
+    /// The start mode the user picked. Automatic recording waits for the notice, and until
+    /// then the previous mode stays in effect.
+    func chooseStartMode(_ mode: CalendarMeetingStartMode) {
+        guard mode == .automatic, startMode != .automatic else {
+            recordingNotices.withdraw(.turnOnAutomaticRecording)
+            setStartMode(mode)
+            return
+        }
+        recordingNotices.request(.turnOnAutomaticRecording) { [weak self] in
+            self?.setStartMode(.automatic)
+        }
+        // The picker already shows the new choice. This makes it show the current mode again.
+        if startMode != .automatic { objectWillChange.send() }
     }
 
     func setStartMode(_ mode: CalendarMeetingStartMode) {
@@ -666,17 +684,33 @@ final class CalendarMeetingAutomationController: ObservableObject {
     }
 
     func joinAndRecord(_ meeting: UpcomingMeeting) {
-        openLink(of: meeting)
-        record(meeting)
+        guard canRecordMeeting else {
+            openLink(of: meeting)
+            return
+        }
+        recordingNotices.request(meeting.joinLink == nil ? .record : .joinAndRecord) { [weak self] in
+            self?.openLink(of: meeting)
+            self?.startRecording(meeting)
+        }
+    }
+
+    func record(_ meeting: UpcomingMeeting) {
+        guard canRecordMeeting else { return }
+        recordingNotices.request(.record) { [weak self] in
+            self?.startRecording(meeting)
+        }
+    }
+
+    /// While automation is already starting a recording, that one goes on.
+    private var canRecordMeeting: Bool {
+        premiumAccessProvider() && recordingStartTask == nil && recorderViewModel.state == .idle
     }
 
     /// Records a meeting the user chose. Automation takes the recording over as its own,
     /// so it neither starts a second one for the same meeting nor announces it, and stops
     /// it like the ones it started.
-    func record(_ meeting: UpcomingMeeting) {
-        // While automation is already starting a recording, that one goes on.
-        guard premiumAccessProvider(), recordingStartTask == nil,
-              recorderViewModel.state == .idle else { return }
+    private func startRecording(_ meeting: UpcomingMeeting) {
+        guard canRecordMeeting else { return }
         digestsChosenInMenu.formUnion(meeting.copyIDs)
         recordingStartTask = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -1891,6 +1925,20 @@ final class CalendarMeetingAutomationController: ObservableObject {
                 handle: activeCalendarRecording.handle,
                 occurrenceDigest: digest
             )
+        case .armStart where startMode == .reminder:
+            // The user starts this recording. In automatic mode it is automation's.
+            recordingNotices.request(.record) { [weak self] in
+                self?.applyNotificationAction(response)
+            }
+        case .armStart, .suppress:
+            applyNotificationAction(response)
+        }
+    }
+
+    private func applyNotificationAction(_ response: CalendarMeetingNotificationResponse) {
+        switch response {
+        case .openRecorder, .continueRecording:
+            break
         case .armStart(let digest), .suppress(let digest):
             Task { @MainActor [weak self] in
                 guard let self else { return }
