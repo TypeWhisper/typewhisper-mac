@@ -2,7 +2,7 @@ import XCTest
 @testable import TypeWhisper
 
 final class NumberWordNormalizerTests: XCTestCase {
-    /// The list is shared with the Windows app, which keeps a copy of it. `expected` applies when every number is
+    /// The list is shared with the Windows and Linux apps, which keep a copy of it. `expected` applies when every number is
     /// converted, `expectedFromTen` with the default setting when it differs.
     private struct SharedCase: Decodable {
         let languages: [String]
@@ -62,6 +62,24 @@ final class NumberWordNormalizerTests: XCTestCase {
 
     func testNumbersOnSeparateLinesStaySeparate() {
         XCTAssertEqual(NumberWordNormalizer.normalize(text: "eleven\ntwelve", language: "en"), "11\n12")
+    }
+
+    func testClockTimesFollowTheThresholdOfTheirWordsAndYearsAlwaysConvert() {
+        for (text, expected) in [
+            ("at one thirty", "at one thirty"),
+            ("in nineteen eighty four", "in 1984"),
+        ] {
+            XCTAssertEqual(NumberWordNormalizer.normalize(text: text, language: "en", minimumValue: 100), expected)
+        }
+        XCTAssertEqual(
+            NumberWordNormalizer.normalize(text: "um acht Uhr dreißig", language: "de", minimumValue: 100),
+            "um acht Uhr dreißig"
+        )
+    }
+
+    func testClockTimesEndAtALineBreak() {
+        XCTAssertEqual(NumberWordNormalizer.normalize(text: "at one\nthirty", language: "en"), "at one\n30")
+        XCTAssertEqual(NumberWordNormalizer.normalize(text: "um acht Uhr\ndreißig", language: "de"), "um 8 Uhr\n30")
     }
 
     func testMinimumTenPreservesSmallNumbersAndConvertsWholeExpressions() {
