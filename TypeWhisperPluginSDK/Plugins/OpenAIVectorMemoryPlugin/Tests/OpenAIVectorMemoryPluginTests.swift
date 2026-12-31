@@ -680,6 +680,9 @@ final class OpenAIVectorMemoryPluginTests: XCTestCase {
             try await plugin.store(memories(1, "next"))
             let isSentAgain = server.uploads.last?.contains("next-0;") == true
             XCTAssertEqual(isSentAgain, result != "completed", result)
+            // The round that deletes file_1 must not reach into the next pass.
+            let isPending = await plugin.hasUnconfirmedDeletions()
+            XCTAssertFalse(isPending, result)
         }
     }
 
