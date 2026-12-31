@@ -111,6 +111,13 @@ struct WorkflowOutputCheck: Equatable, Sendable {
                 return true
             }
         }
+        // Without a delimiter, "translate d'accord into English" names the words themselves,
+        // while "translate the report into English" asks a person for something.
+        if let match = source.lowercased().firstMatch(
+            of: /(?:translate|übersetzen?|übersetz|tradui[st]|traduce)\s+(.+?)\s+(?:into|to|ins|auf|en|al)\s/
+        ), isShort(String(match.1)), let first = words(String(match.1)).first, !determiners.contains(String(first)) {
+            return true
+        }
         // The instruction may also be a sentence of its own: "D'accord. Please translate this
         // into English." In "Okay. Please translate the report by Friday" nothing short is left
         // to translate, only an acknowledgement addressed to a person.
@@ -120,6 +127,15 @@ struct WorkflowOutputCheck: Equatable, Sendable {
         let target = others.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
         return isShort(target) && !acknowledgements.contains(words(target).joined(separator: " "))
     }
+
+    /// Words that start the name of a thing ("the report", "diesen Brief") instead of a quoted phrase.
+    private static let determiners: Set<String> = [
+        "the", "this", "that", "these", "those", "my", "our", "your", "his", "her", "their", "a", "an", "it", "them", "all",
+        "den", "die", "das", "diesen", "diese", "dieses", "meinen", "meine", "mein", "unseren", "unsere", "unser",
+        "deinen", "deine", "dein", "ihren", "ihre", "ihr", "einen", "eine", "ein", "es", "sie", "alle", "alles",
+        "le", "la", "les", "l", "ce", "cette", "ces", "mon", "ma", "mes", "notre", "nos", "votre", "vos", "un", "une",
+        "el", "los", "las", "lo", "este", "esta", "estos", "estas", "mi", "mis", "nuestro", "nuestra", "su", "sus", "una"
+    ]
 
     /// Remove only leading model blocks. A dictation about the literal tag keeps it.
     private static func removingReasoning(from output: String, input: String) throws -> String {
@@ -138,6 +154,11 @@ struct WorkflowOutputCheck: Equatable, Sendable {
     private func content(_ text: String) -> String {
         guard html else { return text.trimmingCharacters(in: .whitespacesAndNewlines) }
         return text
+            // Formatting inside a word does not split it. Blocks and line breaks do.
+            .replacingOccurrences(
+                of: #"(?i)</?(?:a|abbr|b|code|del|em|font|i|ins|mark|s|small|span|strong|sub|sup|u|wbr)(?=[\s/>])[^>]*>"#,
+                with: "", options: .regularExpression
+            )
             .replacingOccurrences(of: #"</?[A-Za-z][^>]*>"#, with: " ", options: .regularExpression)
             .replacing(#/&#([xX][0-9A-Fa-f]+|[0-9]+);/#) { match in
                 let digits = match.1
@@ -146,7 +167,9 @@ struct WorkflowOutputCheck: Equatable, Sendable {
                       let scalar = Unicode.Scalar(value) else { return String(match.0) }
                 return String(scalar)
             }
-            .replacingOccurrences(of: #"&[A-Za-z][A-Za-z0-9]+;"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"&(?:nbsp|ensp|emsp|thinsp);"#, with: " ", options: .regularExpression)
+            // Every other name stands for one visible character. Which one does not matter here.
+            .replacingOccurrences(of: #"&[A-Za-z][A-Za-z0-9]+;"#, with: "•", options: .regularExpression)
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 }

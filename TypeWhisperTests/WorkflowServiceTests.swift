@@ -1640,7 +1640,10 @@ final class WorkflowServiceTests: XCTestCase {
         } catch WorkflowOutputCheck.Failure.acknowledgement {}
 
         let check = WorkflowOutputCheck(workflow: workflow, resolvedOutputFormat: nil)
-        for input in ["D'accord. Please translate this into English.", "Bitte übersetze das ins Englische. Alles klar."] {
+        for input in [
+            "D'accord. Please translate this into English.", "Bitte übersetze das ins Englische. Alles klar.",
+            "Please translate d'accord into English for me."
+        ] {
             XCTAssertNoThrow(try check.checked("Okay.", input: input), input)
         }
         for input in [
@@ -1661,6 +1664,26 @@ final class WorkflowServiceTests: XCTestCase {
         let tuned = WorkflowOutputCheck(workflow: workflow, resolvedOutputFormat: nil)
         XCTAssertEqual(try tuned.checked(answer, input: input), answer)
         XCTAssertThrowsError(try tuned.checked(String(repeating: answer, count: 4), input: input))
+    }
+
+    func testHTMLChecksCountEntitiesAndIgnoreFormattingInsideWords() throws {
+        let workflow = Workflow(name: "Clean", template: .cleanedText, trigger: .manual())
+        let check = WorkflowOutputCheck(workflow: workflow, resolvedOutputFormat: "html")
+        let request = "Could you send the revised sailboat drawings to the design team?"
+        XCTAssertThrowsError(try check.checked("<p>Under<strong>stood</strong>.</p>", input: request)) {
+            XCTAssertEqual($0 as? WorkflowOutputCheck.Failure, .acknowledgement)
+        }
+        XCTAssertThrowsError(try check.checked("<p>Got<br>it.</p>", input: request)) {
+            XCTAssertEqual($0 as? WorkflowOutputCheck.Failure, .acknowledgement)
+        }
+        let entities = String(repeating: "&eacute;", count: 1000)
+        for answer in ["<p>\(entities)</p>", "<p>blue \(entities) sails</p>"] {
+            XCTAssertThrowsError(try check.checked(answer, input: "blue sails")) {
+                XCTAssertEqual($0 as? WorkflowOutputCheck.Failure, .tooLong)
+            }
+        }
+        let accents = "<p>Caf&eacute;&nbsp;&amp; <em>cr&egrave;me</em></p>"
+        XCTAssertEqual(try check.checked(accents, input: "cafe and creme"), accents)
     }
 
     func testHTMLChecksRenderedContentAndPreservesFormatting() async throws {
