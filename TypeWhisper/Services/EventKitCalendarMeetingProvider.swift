@@ -81,8 +81,13 @@ actor EventKitCalendarMeetingProvider: CalendarMeetingEventProviding, UpcomingMe
         changeBridge = EventKitChangeBridge(store: store)
     }
 
+    /// What macOS noted earlier. Reading it neither asks nor opens the calendar.
+    nonisolated static var currentAuthorization: CalendarMeetingCalendarAuthorization {
+        mapAuthorization(EKEventStore.authorizationStatus(for: .event))
+    }
+
     func authorizationStatus() -> CalendarMeetingCalendarAuthorization {
-        Self.mapAuthorization(EKEventStore.authorizationStatus(for: .event))
+        Self.currentAuthorization
     }
 
     func requestFullAccess() async throws -> Bool {

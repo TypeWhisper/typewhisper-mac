@@ -178,7 +178,8 @@ release notes.
 
 - **Meeting automation** - Connect selected calendars for local reminders, start
   and stop countdowns, optional automatic Recorder sessions, and structured
-  transcript output for supported meeting providers
+  transcript output for supported meeting providers. If you turn it on, the menu
+  bar menu shows your next meeting, to join and record it with one click
 - **Correction learning** - Learn deliberate manual corrections in supported
   target apps using conservative local matching and dictionary integration
 - **iCloud sync** - Sync History and Inbox between your Macs automatically

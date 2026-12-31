@@ -142,6 +142,7 @@ enum UserDefaultsKeys {
     static let calendarMeetingAutoStopCountdownSeconds = "calendarMeetingAutoStopCountdownSeconds"
     /// Off records meetings without countdowns or the Recorder indicator (#1079). Default on.
     static let calendarMeetingShowsIndicator = "calendarMeetingShowsIndicator"
+    static let calendarMeetingShowsNextInMenu = "calendarMeetingShowsNextInMenu"
     /// Name the user gave their own microphone speaker; empty means "Me".
     static let speakerOwnName = "speakerOwnName"
     static let calendarMeetingDetectAdHoc = "calendarMeetingDetectAdHoc"

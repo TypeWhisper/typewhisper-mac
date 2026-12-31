@@ -312,6 +312,7 @@
 		AA00000000000000000012 /* FileTranscriptionViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000012 /* FileTranscriptionViewModel.swift */; };
 		AA00000000000000000013 /* SettingsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000013 /* SettingsViewModel.swift */; };
 		AA00000000000000000014 /* MenuBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000014 /* MenuBarView.swift */; };
+		CA1E00000000000000002014 /* UpcomingMeetingMenuSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA1F00000000000000002014 /* UpcomingMeetingMenuSection.swift */; };
 		AA00000000000000000016 /* FileTranscriptionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000016 /* FileTranscriptionView.swift */; };
 		AA00000000000000000017 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000017 /* SettingsView.swift */; };
 		AA00000000000000000030 /* AudioRecordingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000030 /* AudioRecordingService.swift */; };
@@ -1181,6 +1182,7 @@
 		533C00000000000000000001 /* DictationRecoveryViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationRecoveryViewModel.swift; sourceTree = "<group>"; };
 		BB00000000000000000013 /* SettingsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViewModel.swift; sourceTree = "<group>"; };
 		BB00000000000000000014 /* MenuBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarView.swift; sourceTree = "<group>"; };
+		CA1F00000000000000002014 /* UpcomingMeetingMenuSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpcomingMeetingMenuSection.swift; sourceTree = "<group>"; };
 		BB00000000000000000016 /* FileTranscriptionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileTranscriptionView.swift; sourceTree = "<group>"; };
 		533C00000000000000000003 /* DictationRecoveryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationRecoveryView.swift; sourceTree = "<group>"; };
 		BB00000000000000000017 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -2851,6 +2853,7 @@
 				853AFA060F972848B1D8CF15 /* IndicatorModelMenuController.swift */,
 				4E5353460000000000000001 /* NativeSearchField.swift */,
 				BB00000000000000000014 /* MenuBarView.swift */,
+				CA1F00000000000000002014 /* UpcomingMeetingMenuSection.swift */,
 				BB00000000000000000016 /* FileTranscriptionView.swift */,
 				533C00000000000000000003 /* DictationRecoveryView.swift */,
 				BB00000000000000000017 /* SettingsView.swift */,
@@ -6564,6 +6567,7 @@
 				533C00000000000000000002 /* DictationRecoveryViewModel.swift in Sources */,
 				AA00000000000000000013 /* SettingsViewModel.swift in Sources */,
 				AA00000000000000000014 /* MenuBarView.swift in Sources */,
+				CA1E00000000000000002014 /* UpcomingMeetingMenuSection.swift in Sources */,
 				AA00000000000000000016 /* FileTranscriptionView.swift in Sources */,
 				533C00000000000000000004 /* DictationRecoveryView.swift in Sources */,
 				AA00000000000000000017 /* SettingsView.swift in Sources */,

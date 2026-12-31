@@ -233,3 +233,164 @@ final class UpcomingMeetingTests: XCTestCase {
         }
     }
 }
+
+final class UpcomingMeetingMenuTests: XCTestCase {
+    /// 2:00 PM on a Monday in UTC.
+    private let start = Date(timeIntervalSince1970: 1_800_885_600)
+    private let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        calendar.locale = Locale(identifier: "en_US")
+        return calendar
+    }()
+
+    private func meeting(
+        _ title: String,
+        at minutes: Double = 0,
+        lasting duration: Double = 45,
+        link: String? = "https://meet.google.com/abc-defg-hij",
+        status: CalendarMeetingParticipationStatus = .accepted
+    ) -> UpcomingMeeting {
+        let start = start.addingTimeInterval(minutes * 60)
+        var event = CalendarEventSnapshot(
+            eventIdentifier: "\(title)-\(minutes)",
+            title: title,
+            startDate: start,
+            endDate: start.addingTimeInterval(duration * 60)
+        )
+        event.url = link.flatMap(URL.init(string:))
+        event.participationStatus = status
+        event.hasOtherParticipants = true
+        return UpcomingMeeting.meetings(in: [event])[0]
+    }
+
+    private func zoom(_ number: Int) -> String { "https://zoom.us/j/\(100_000_000 + number)" }
+
+    private func sections(
+        _ meetings: [UpcomingMeeting],
+        at minutes: Double,
+        recorded: (id: String, since: Date)? = nil
+    ) -> [UpcomingMeetingMenu.Section] {
+        let menu = UpcomingMeetingMenu.make(
+            isEnabled: true, authorization: .fullAccess, meetings: meetings, recorded: recorded,
+            now: start.addingTimeInterval(minutes * 60), calendar: calendar
+        )
+        guard case .sections(let sections) = menu else { return [] }
+        return sections
+    }
+
+    private func plain(_ text: String?) -> String? {
+        text?.replacingOccurrences(of: "[\u{2009}\u{202F}\u{00A0}]", with: " ", options: .regularExpression)
+    }
+
+    func testNothingShowsWhenTurnedOffOrWithoutMeetings() {
+        let meetings = [meeting("Design Review")]
+        func menu(
+            enabled: Bool = true,
+            _ authorization: CalendarMeetingCalendarAuthorization,
+            _ meetings: [UpcomingMeeting]
+        ) -> UpcomingMeetingMenu {
+            .make(isEnabled: enabled, authorization: authorization, meetings: meetings, recorded: nil, now: start, calendar: calendar)
+        }
+        XCTAssertEqual(menu(enabled: false, .fullAccess, meetings), .hidden)
+        XCTAssertEqual(menu(enabled: false, .denied, []), .hidden, "The menu asks for access only when turned on")
+        XCTAssertEqual(menu(.fullAccess, []), .hidden)
+        XCTAssertEqual(menu(.restricted, []), .hidden, "Nobody can allow what a profile forbids")
+        for authorization in [CalendarMeetingCalendarAuthorization.notDetermined, .denied, .writeOnly] {
+            XCTAssertEqual(menu(authorization, []), .needsCalendarAccess)
+        }
+    }
+
+    func testTheHeaderCountsDownAndTheMeetingAboutToStartGetsItsAction() {
+        let meetings = [meeting("Design Review")]
+        let expected: [(minutes: Double, header: String, isDirect: Bool)] = [
+            (-30, "Next Meeting", false),
+            (-10, "Next Meeting in 10 min", true),
+            (-4.5, "Next Meeting in 5 min", true),
+            (-0.1, "Next Meeting in 1 min", true),
+            (0, "Meeting Now", true),
+            (14.9, "Meeting Now", true),
+            (15, "Meeting Now", false),
+        ]
+        for (minutes, header, isDirect) in expected {
+            let sections = sections(meetings, at: minutes)
+            XCTAssertEqual(sections.map(\.header), [header], "\(minutes)")
+            XCTAssertEqual(sections.first?.direct != nil, isDirect, "\(minutes)")
+        }
+        XCTAssertTrue(sections(meetings, at: 45).isEmpty)
+    }
+
+    func testARowNamesTimeServiceDayAndReservation() {
+        let row = sections([meeting("Design\n Review")], at: -60).first?.rows.first
+        XCTAssertEqual(row?.title, "Design Review")
+        XCTAssertEqual(plain(row?.subtitle), "2:00 – 2:45 PM · Google Meet")
+
+        let tomorrow = sections([meeting("Planning", at: 24 * 60, link: nil, status: .tentative)], at: 0).first
+        XCTAssertEqual(tomorrow?.header, "Next Meeting")
+        XCTAssertEqual(plain(tomorrow?.rows.first?.subtitle), "Tomorrow, 2:00 – 2:45 PM · Tentative")
+
+        let long = sections([meeting(String(repeating: "Quarterly ", count: 20))], at: 0).first?.rows.first?.title
+        XCTAssertLessThanOrEqual(long?.count ?? .max, 45)
+        XCTAssertEqual(long?.last, "…")
+        XCTAssertEqual(sections([meeting(" ")], at: 0).first?.rows.first?.title, "Calendar meeting")
+    }
+
+    func testMeetingsAtTheSameTimeShareASectionAndNoneIsPreferred() {
+        let same = [meeting("A", link: zoom(1)), meeting("B", link: zoom(2))]
+        XCTAssertEqual(sections(same, at: -60).map(\.header), ["Next Meetings"])
+        let soon = sections(same, at: -5)
+        XCTAssertEqual(soon.map(\.header), ["2 Meetings in 5 min"])
+        XCTAssertEqual(soon.first?.rows.map(\.title), ["A", "B"])
+        XCTAssertNil(soon.first?.direct)
+        XCTAssertEqual(sections(same, at: 1).map(\.header), ["Meetings Now"])
+
+        let overlapping = [meeting("Running", at: -10, link: zoom(1)), meeting("Soon", link: zoom(2))]
+        XCTAssertEqual(sections(overlapping, at: -5).map(\.header), ["Meetings"])
+    }
+
+    func testALongRunningMeetingLeavesRoomForTheNextOne() {
+        let meetings = [meeting("Workshop", at: -120, lasting: 480, link: zoom(1)), meeting("Design Review")]
+        let before = sections(meetings, at: -60)
+        XCTAssertEqual(before.map(\.header), ["Meeting Now", "Next Meeting"])
+        XCTAssertEqual(before.flatMap(\.rows).map(\.title), ["Workshop", "Design Review"])
+        XCTAssertEqual(sections(meetings, at: -5).flatMap(\.rows).map(\.title), ["Design Review"])
+    }
+
+    func testTheRecordedMeetingComesFirstWithoutARecordAction() {
+        let recorded = meeting("Design Review", link: zoom(1))
+        let other = meeting("Planning", at: 40, link: zoom(2))
+        let state = (id: recorded.id, since: start.addingTimeInterval(60))
+
+        let quiet = sections([recorded, other], at: 5, recorded: state)
+        XCTAssertEqual(quiet.map(\.header), ["Meeting"])
+        XCTAssertEqual(quiet.first?.rows.map(\.isRecorded), [true])
+        XCTAssertEqual(plain(quiet.first?.rows.first?.subtitle), "Recording since 2:01 PM")
+
+        let due = sections([recorded, other], at: 35, recorded: state)
+        XCTAssertEqual(due.map(\.header), ["Meeting", "Next Meeting in 5 min"])
+        XCTAssertNil(due.last?.direct, "Only one recording runs at a time")
+    }
+
+    /// Between two updates the menu must not go stale, or the countdown would be wrong.
+    func testTheMenuUpdatesWheneverItReadsDifferently() throws {
+        let meetings = [
+            meeting("Workshop", at: -120, lasting: 300, link: zoom(1)),
+            meeting("Design Review"),
+            meeting("Planning", at: 24 * 60, link: zoom(2)),
+        ]
+        func menu(_ now: Date) -> UpcomingMeetingMenu {
+            .make(isEnabled: true, authorization: .fullAccess, meetings: meetings, recorded: nil, now: now, calendar: calendar)
+        }
+        let end = start.addingTimeInterval(26 * 60 * 60)
+        var now = start.addingTimeInterval(-130 * 60)
+        var updates = 0
+        while now < end, let next = UpcomingMeetingMenu.nextUpdate(meetings: meetings, now: now, calendar: calendar) {
+            XCTAssertGreaterThan(next, now)
+            XCTAssertEqual(menu(now), menu(next.addingTimeInterval(-0.01)), "\(now) to \(next)")
+            now = next
+            updates += 1
+        }
+        XCTAssertLessThan(updates, 60, "Every minute counts only right before a meeting")
+        XCTAssertNil(UpcomingMeetingMenu.nextUpdate(meetings: [], now: start, calendar: calendar))
+    }
+}

@@ -70,6 +70,28 @@ struct CalendarMeetingSettingsSection: View {
 
             SettingsCard {
                 VStack(alignment: .leading, spacing: 10) {
+                    Text(String(localized: "calendarMeeting.settings.menuBar"))
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+
+                    Toggle(
+                        String(localized: "calendarMeeting.settings.showInMenu"),
+                        isOn: Binding(
+                            get: { controller.showsNextMeetingInMenu },
+                            set: { controller.setShowsNextMeetingInMenu($0) }
+                        )
+                    )
+                    .toggleStyle(.switch)
+                    .accessibilityIdentifier("calendarMeeting.showInMenu")
+
+                    Text(String(localized: "calendarMeeting.settings.showInMenuHelp"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            SettingsCard {
+                VStack(alignment: .leading, spacing: 10) {
                     Text(String(localized: "recorder.transcription"))
                         .font(.headline)
                         .accessibilityAddTraits(.isHeader)
@@ -130,7 +152,9 @@ struct CalendarMeetingSettingsSection: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+            }
 
+            if controller.startMode != .off || controller.showsNextMeetingInMenu {
                 SettingsCard {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(String(localized: "calendarMeeting.settings.permissions"))
@@ -144,9 +168,10 @@ struct CalendarMeetingSettingsSection: View {
                     SettingsCard {
                         calendarSelection
                     }
-
                 }
+            }
 
+            if controller.startMode != .off {
                 SettingsCard {
                     providerSelection
                 }
@@ -311,23 +336,25 @@ struct CalendarMeetingSettingsSection: View {
                     .foregroundStyle(.secondary)
             }
 
-            Divider()
+            if controller.startMode != .off {
+                Divider()
 
-            HStack {
-                Label(notificationStatusText, systemImage: "bell")
-                    .foregroundStyle(.secondary)
-                Spacer()
-                if controller.notificationAuthorization == .denied {
-                    Button(String(localized: "calendarMeeting.settings.openNotificationSettings")) {
-                        controller.openNotificationSettings()
+                HStack {
+                    Label(notificationStatusText, systemImage: "bell")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if controller.notificationAuthorization == .denied {
+                        Button(String(localized: "calendarMeeting.settings.openNotificationSettings")) {
+                            controller.openNotificationSettings()
+                        }
+                        .accessibilityIdentifier("calendarMeeting.permission.notificationSettings")
                     }
-                    .accessibilityIdentifier("calendarMeeting.permission.notificationSettings")
                 }
-            }
 
-            Text(String(localized: "calendarMeeting.settings.notificationHelp"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                Text(String(localized: "calendarMeeting.settings.notificationHelp"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 

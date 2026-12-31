@@ -136,10 +136,11 @@ enum CalendarMeetingAutomationEvent: Equatable, Sendable {
     case recorderReadiness(CalendarMeetingRecorderReadiness, now: Date)
     case timeAdvanced(Date)
     case userAction(CalendarMeetingAutomationUserAction, now: Date)
+    /// `identity` is nil for a recording from the menu whose call cannot be detected.
     case recordingStarted(
         handle: CalendarMeetingRecordingHandle,
         occurrenceDigest: String,
-        identity: CalendarMeetingCanonicalLink,
+        identity: CalendarMeetingCanonicalLink?,
         autoStopArmed: Bool,
         now: Date
     )
@@ -208,7 +209,7 @@ struct CalendarMeetingAutomationPolicy: Sendable {
     private struct ActiveRecording: Equatable, Sendable {
         let handle: CalendarMeetingRecordingHandle
         let occurrenceDigest: String
-        let identity: CalendarMeetingCanonicalLink
+        let identity: CalendarMeetingCanonicalLink?
         var autoStopArmed: Bool
         var idleGrace: TimeInterval = 0
         var missingSince: Date?
