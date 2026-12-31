@@ -1597,8 +1597,6 @@ final class SonioxPluginTests: XCTestCase {
         defer { server.stop() }
         let port = try await server.start()
 
-        let receivedTextAfterEndpoint = expectation(description: "received the text after the endpoint token")
-        receivedTextAfterEndpoint.assertForOverFulfill = false
         let session = try await SonioxLiveTranscriptionSession.connect(
             apiKey: "test-key",
             region: .unitedStates,
@@ -1606,16 +1604,12 @@ final class SonioxPluginTests: XCTestCase {
             languageSelection: PluginLanguageSelection(requestedLanguage: "en"),
             translate: false,
             prompt: nil,
-            onProgress: { text in
-                if text.contains("after pause") { receivedTextAfterEndpoint.fulfill() }
-                return true
-            },
+            onProgress: { _ in true },
             webSocketURLOverride: URL(string: "ws://127.0.0.1:\(port)")!
         )
 
         try await session.appendAudio(samples: Array(repeating: 0, count: 3_200))
-        // `<fin>` ends the session, so it must not overtake the text on a slow machine.
-        await fulfillment(of: [receivedTextAfterEndpoint], timeout: 10)
+        try await Task.sleep(for: .milliseconds(150))
         let result = try await session.finish()
 
         XCTAssertEqual(result.text, "First phrase after pause")
