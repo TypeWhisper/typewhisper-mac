@@ -79,6 +79,9 @@ struct DictionarySettingsView: View {
     @ObservedObject private var pluginManager: PluginManager
     @ObservedObject private var trainingService = ServiceContainer.shared.dictionaryTrainingService
     @ObservedObject private var settingsNavigation = SettingsNavigationCoordinator.shared
+    /// What the list has selected. The list writes it during view updates, when the view model
+    /// must not publish a change, so the two are matched afterwards.
+    @State private var listSelection: Set<DictionaryListRowID> = []
     @State private var isTrainingPresented = false
     @State private var isAppImportPresented = false
     @State private var isContactsImportPresented = false
@@ -505,6 +508,7 @@ struct DictionarySettingsView: View {
                 ru: "Записи из наборов терминов останутся"
             )
         }
+        guard request.entryIDs.count > 1 else { return String(localized: "Delete Entry?") }
         return String.localizedStringWithFormat(
             String(localized: "Delete %lld Entries?"),
             Int64(request.entryIDs.count)
@@ -563,7 +567,7 @@ struct DictionarySettingsView: View {
     }
 
     private var dictionaryEntriesList: some View {
-        List(selection: $viewModel.selectedRowIDs) {
+        List(selection: $listSelection) {
             Group {
                 termsSettingSuggestionBanner
 
@@ -590,24 +594,37 @@ struct DictionarySettingsView: View {
         }
         .listStyle(.inset)
         .scrollContentBackground(.hidden)
+        .onChange(of: listSelection) { _, selection in
+            if viewModel.selectedRowIDs != selection {
+                viewModel.selectedRowIDs = selection
+            }
+        }
+        .onChange(of: viewModel.selectedRowIDs, initial: true) { _, selection in
+            if listSelection != selection {
+                listSelection = selection
+            }
+        }
         .contextMenu(forSelectionType: DictionaryListRowID.self) { rowIDs in
             dictionaryContextMenu(for: rowIDs)
         } primaryAction: { rowIDs in
             viewModel.performPrimaryAction(on: rowIDs)
         }
         .onDeleteCommand {
-            viewModel.requestDeletion(of: viewModel.selectedRowIDs)
+            viewModel.requestDeletion(of: viewModel.selectedRowIDs, alwaysConfirm: true)
         }
+        // SwiftUI calls these during a view update, when the view model must not publish a change.
         .onKeyPress(keys: [.return, .space], phases: .down) { _ in
             guard viewModel.selectedRowIDs.count == 1 else { return .ignored }
-            viewModel.performPrimaryAction(on: viewModel.selectedRowIDs)
+            DispatchQueue.main.async { viewModel.performPrimaryAction(on: viewModel.selectedRowIDs) }
             return .handled
         }
         .onKeyPress(.rightArrow) {
-            viewModel.expandSelectedCorrectionGroup() ? .handled : .ignored
+            DispatchQueue.main.async { viewModel.expandSelectedCorrectionGroup() }
+            return .handled
         }
         .onKeyPress(.leftArrow) {
-            viewModel.collapseSelectedCorrectionGroup() ? .handled : .ignored
+            DispatchQueue.main.async { viewModel.collapseSelectedCorrectionGroup() }
+            return .handled
         }
     }
 

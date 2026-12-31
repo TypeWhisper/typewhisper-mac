@@ -705,6 +705,7 @@ class DictionaryViewModel: ObservableObject {
     }
 
     /// Right arrow: opens the selected collapsed group and selects its aliases.
+    @discardableResult
     func expandSelectedCorrectionGroup() -> Bool {
         guard selectedRowIDs.count == 1, let id = selectedRowIDs.first,
               case .collapsedGroup(let group)? = row(withID: id)?.content else { return false }
@@ -713,6 +714,7 @@ class DictionaryViewModel: ObservableObject {
     }
 
     /// Left arrow: closes the group the selected aliases belong to and selects the group.
+    @discardableResult
     func collapseSelectedCorrectionGroup() -> Bool {
         guard !hasActiveSearch, !selectedRowIDs.isEmpty else { return false }
         for row in visibleListRows {
@@ -744,12 +746,18 @@ class DictionaryViewModel: ObservableObject {
 
     // MARK: - Deleting Selected Entries
 
-    /// Deletes a single entry right away, like its Delete action. Several entries need a confirmation.
-    func requestDeletion(of rowIDs: Set<DictionaryListRowID>) {
+    /// Deletes a single entry right away, like its Delete action. Several entries need a
+    /// confirmation, and so does a single one with `alwaysConfirm`: the Delete key is easily
+    /// pressed by accident, and there is no undo.
+    func requestDeletion(of rowIDs: Set<DictionaryListRowID>, alwaysConfirm: Bool = false) {
         let ids = entryIDs(in: rowIDs)
         guard let firstID = ids.first else { return }
         guard ids.count > 1 else {
-            deleteEntry(id: firstID)
+            if alwaysConfirm {
+                pendingDeletionRequest = DictionaryDeletionRequest(entryIDs: ids, keptPackEntryCount: 0)
+            } else {
+                deleteEntry(id: firstID)
+            }
             return
         }
         let packEntryIDs = managedPackEntryIDs().intersection(ids)
@@ -760,6 +768,7 @@ class DictionaryViewModel: ObservableObject {
     }
 
     func cancelDeletion() {
+        guard pendingDeletionRequest != nil else { return }
         pendingDeletionRequest = nil
     }
 

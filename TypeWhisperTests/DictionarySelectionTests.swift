@@ -126,6 +126,19 @@ final class DictionarySelectionTests: XCTestCase {
         XCTAssertTrue(viewModel.selectedRowIDs.isEmpty)
     }
 
+    func testDeleteKeyAsksBeforeDeletingOneEntry() throws {
+        let rowIDs: Set = [try entryRowID("recieve")]
+        viewModel.requestDeletion(of: rowIDs, alwaysConfirm: true)
+        XCTAssertEqual(viewModel.pendingDeletionRequest?.entryIDs.count, 1)
+        viewModel.cancelDeletion()
+        XCTAssertEqual(service.entries.count, 5)
+
+        viewModel.requestDeletion(of: rowIDs, alwaysConfirm: true)
+        viewModel.confirmDeletion()
+        XCTAssertEqual(service.entries.count, 4)
+        XCTAssertFalse(service.entries.contains { $0.original == "recieve" })
+    }
+
     func testManyEntriesAreDeletedWithOneSave() async throws {
         service.importEntries((0..<300).map {
             (type: .term, original: "Term\($0)", replacement: nil, caseSensitive: false, isEnabled: true)
