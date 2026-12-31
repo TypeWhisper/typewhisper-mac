@@ -221,7 +221,8 @@ final class TinyASRLiveTranscription: LiveTranscriptionSession, @unchecked Senda
     private func detectLanguage(isFinal: Bool) async throws {
         guard let detector, !pending.isEmpty else { return }
         // At the end, the speech may be long ago.
-        let window = isFinal ? try await detector.partWithSpeech(of: pending) : Array(pending.suffix(Self.detectionWindow))
+        let window = isFinal ? try await detector.partWithSpeech(of: pending, isActive: checkNotCancelled) : Array(pending.suffix(Self.detectionWindow))
+        try checkNotCancelled()
         let speech = try await detector.speechDuration(in: window)
         guard speech > 0, isFinal || speech >= Self.clearSpeechDuration else { return }
         guard let detected = try await detector.detect(in: window, among: targets.map(\.language.engineCode)),
@@ -243,7 +244,7 @@ final class TinyASRLiveTranscription: LiveTranscriptionSession, @unchecked Senda
     private func retryInTheNextLanguage() async throws -> [RecognizedWord] {
         guard let detector, let first = target, let unheard else { return [] }
         let others = targets.filter { $0.language != first.language }
-        guard let next = try await detector.likeliest(of: others, in: unheard) else { return [] }
+        guard let next = try await detector.likeliest(of: others, in: unheard, isActive: checkNotCancelled) else { return [] }
         try await start(next)
         _ = try await currentSession?.append(unheard)
         let words = try await currentSession?.finish() ?? []
@@ -264,12 +265,14 @@ extension SpokenLanguageDetector {
     static var maximumDuration: Int { 60 }
 
     /// The first minute with enough speech to tell the language, or the one with the most.
-    func partWithSpeech(of samples: [Float]) async throws -> [Float] {
+    /// `isActive` throws when nobody waits for the result anymore.
+    func partWithSpeech(of samples: [Float], isActive: () throws -> Void = {}) async throws -> [Float] {
         let length = Self.maximumDuration * 16_000
         guard samples.count > length else { return samples }
         var best: (part: [Float], speech: Double) = ([], -1)
         for start in stride(from: 0, to: samples.count, by: length) {
             try Task.checkCancellation()
+            try isActive()
             let part = Array(samples[start..<min(start + length, samples.count)])
             let speech = try await speechDuration(in: part)
             if speech > best.speech { best = (part, speech) }
@@ -279,9 +282,11 @@ extension SpokenLanguageDetector {
     }
 
     /// The target whose language is the likeliest, or nil when nothing was said.
-    func likeliest(of targets: [TinyASRTarget], in samples: [Float]) async throws -> TinyASRTarget? {
-        guard !targets.isEmpty,
-              let detected = try await detect(in: partWithSpeech(of: samples), among: targets.map(\.language.engineCode)) else { return nil }
+    func likeliest(of targets: [TinyASRTarget], in samples: [Float], isActive: () throws -> Void = {}) async throws -> TinyASRTarget? {
+        guard !targets.isEmpty else { return nil }
+        let part = try await partWithSpeech(of: samples, isActive: isActive)
+        try isActive()
+        guard let detected = try await detect(in: part, among: targets.map(\.language.engineCode)) else { return nil }
         return targets.first { $0.language.engineCode == detected.code }
     }
 }

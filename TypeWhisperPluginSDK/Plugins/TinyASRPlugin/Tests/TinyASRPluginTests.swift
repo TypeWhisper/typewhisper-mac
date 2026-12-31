@@ -330,6 +330,25 @@ final class TinyASRPluginTests: XCTestCase {
         }
     }
 
+    func testCancellingStopsTheSearchForSpeech() async throws {
+        let (plugin, engine, _) = try makePlugin(packs: ["fr-de", "en-ru-uk"], detected: "en")
+        let live = try await plugin.createLiveTranscriptionSession(language: nil, translate: false, prompt: nil) { _ in true }
+        try await live.appendAudio(samples: [Float](repeating: 0, count: 180 * 16_000))
+        engine.searches.update { $0 = 0 }
+        engine.stuck.update { $0 = "search" }
+        let result = Task { try await live.finish() }
+        try await waitUntil { engine.isStuck.value }
+        await live.cancel()
+        engine.stuck.update { $0 = "" }
+        do {
+            _ = try await result.value
+            XCTFail("a cancelled session returned a text")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
+        XCTAssertEqual(engine.searches.value, 1)
+    }
+
     func testAStoppedEngineIsReplacedAndTheRecordingTranscribedAgain() async throws {
         let (plugin, engine, _) = try makePlugin(packs: ["fr-de", "en-ru-uk"])
         _ = try await plugin.transcribe(audio: Self.audio, language: nil, translate: false, prompt: nil)
@@ -429,7 +448,9 @@ private final class FakeEngine: SpeechEngine, @unchecked Sendable {
     let stops = Recorded(0)
     /// Languages in which nothing is recognized.
     let wordless = Recorded<Set<String>>([])
-    /// The language whose live sessions finish only when they are cancelled.
+    /// How often the detector looked for speech.
+    let searches = Recorded(0)
+    /// The language whose live sessions finish only when they are cancelled, or "search" for the detector.
     let stuck = Recorded("")
     let isStuck = Recorded(false)
     let detected: String
@@ -499,7 +520,14 @@ private final class FakeDetector: SpokenLanguageDetector {
     let isUsable = true
     let engine: FakeEngine
     init(engine: FakeEngine) { self.engine = engine }
-    func speechDuration(in samples: [Float]) async throws -> Double { Double(samples.filter { $0 != 0 }.count) / 16_000 }
+    func speechDuration(in samples: [Float]) async throws -> Double {
+        engine.searches.update { $0 += 1 }
+        for _ in 0..<500 where engine.stuck.value == "search" {
+            engine.isStuck.update { $0 = true }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        return Double(samples.filter { $0 != 0 }.count) / 16_000
+    }
     func detect(in samples: [Float], among candidates: [String]) async throws -> DetectedLanguage? {
         engine.candidates.update { $0 = candidates }
         let code = candidates.contains(engine.detected) ? engine.detected : candidates[0]
