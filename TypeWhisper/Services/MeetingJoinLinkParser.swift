@@ -125,6 +125,10 @@ struct MeetingJoinLinkParser: Sendable {
     private func webLink(_ components: URLComponents, host: String) -> MeetingJoinLink? {
         var path = components.percentEncodedPath
         while path.count > 1, path.hasSuffix("/") { path.removeLast() }
+        // A browser resolves these, so another page would open than the one checked here.
+        guard !path.split(separator: "/").contains(where: { [".", ".."].contains($0.removingPercentEncoding) }) else {
+            return nil
+        }
 
         func link(
             _ service: MeetingJoinService,
@@ -148,7 +152,7 @@ struct MeetingJoinLinkParser: Sendable {
             path.range(of: "^(?:\(pattern))$", options: [.regularExpression, .caseInsensitive]) != nil
         }
 
-        if isHost(host, in: "zoom.us") || isHost(host, in: "zoomgov.com") {
+        if isZoomHost(host) {
             // The same meeting number is the same call on every regional host.
             if matches(#"/[jsw]/[0-9]{9,12}(/[a-z0-9._-]+)?|/wc/join/[0-9]{9,12}|/wc/[0-9]{9,12}/(join|start)"#) {
                 let number = path.split(separator: "/").first { $0.allSatisfy(\.isNumber) }
@@ -212,8 +216,13 @@ struct MeetingJoinLinkParser: Sendable {
         return nil
     }
 
+    private func isZoomHost(_ host: String) -> Bool {
+        isHost(host, in: "zoom.us") || isHost(host, in: "zoomgov.com")
+    }
+
     private func zoomAppLink(_ components: URLComponents) -> MeetingJoinLink? {
         let host = components.host?.lowercased() ?? "zoom.us"
+        guard isZoomHost(host) else { return nil }
         let items = components.queryItems ?? []
         func value(_ name: String) -> String? {
             items.first { $0.name.lowercased() == name }?.value

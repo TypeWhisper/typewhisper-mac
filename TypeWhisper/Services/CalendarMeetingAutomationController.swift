@@ -149,9 +149,16 @@ final class CalendarMeetingAutomationController: ObservableObject {
     /// Shows the next meeting in the menu bar menu, also while automation is off.
     @Published private(set) var showsNextMeetingInMenu: Bool
     /// Today's and tomorrow's meetings for the menu, empty unless it shows them.
-    @Published private(set) var upcomingMeetings: [UpcomingMeeting] = []
+    @Published private(set) var upcomingMeetings: [UpcomingMeeting] = [] {
+        didSet {
+            guard let recorded = recordedMeeting,
+                  let meeting = upcomingMeeting(withDigest: recorded.id),
+                  meeting != recorded.meeting else { return }
+            recordedMeeting?.meeting = meeting
+        }
+    }
     /// The calendar meeting whose recording runs, however it was started.
-    @Published private(set) var recordedMeeting: (id: String, since: Date)?
+    @Published private(set) var recordedMeeting: RecordedMeeting?
     @Published private(set) var detectAdHocMeetings: Bool
     @Published private(set) var confirmSoloEvents: Bool
     @Published private(set) var selectedCalendarIDs: Set<String>
@@ -174,6 +181,8 @@ final class CalendarMeetingAutomationController: ObservableObject {
         let occurrenceDigest: String
         /// Nil for a meeting recorded from the menu that automation cannot detect.
         let identity: CalendarMeetingCanonicalLink?
+        /// Set for a recording from the menu.
+        var meeting: UpcomingMeeting?
     }
 
     private let licenseService: LicenseService
@@ -194,6 +203,8 @@ final class CalendarMeetingAutomationController: ObservableObject {
     private var policy = CalendarMeetingAutomationPolicy()
     private var currentOccurrences: [CalendarMeetingOccurrence] = []
     private var adHocMeetings = AdHocMeetingSessionTracker()
+    /// Occurrences the user joined or recorded from the menu.
+    private var digestsChosenInMenu = Set<String>()
     private var nativeCallEnds = NativeCallEndFilter()
     private var allOccurrences: [CalendarMeetingOccurrence] {
         currentOccurrences + adHocMeetings.occurrences
@@ -207,7 +218,13 @@ final class CalendarMeetingAutomationController: ObservableObject {
     private var activeCalendarRecording: ActiveCalendarRecordingContext? {
         didSet {
             guard activeCalendarRecording?.handle != oldValue?.handle else { return }
-            recordedMeeting = activeCalendarRecording.map { ($0.occurrenceDigest, nowProvider()) }
+            recordedMeeting = activeCalendarRecording.map {
+                RecordedMeeting(
+                    id: $0.occurrenceDigest,
+                    since: nowProvider(),
+                    meeting: $0.meeting ?? upcomingMeeting(withDigest: $0.occurrenceDigest)
+                )
+            }
         }
     }
     private var activeAutoStopWarningDigest: String?
@@ -634,6 +651,20 @@ final class CalendarMeetingAutomationController: ObservableObject {
         linkOpener(link.url)
     }
 
+    /// Automation leaves the meeting alone as well, in every calendar that holds it.
+    func joinWithoutRecording(_ meeting: UpcomingMeeting) {
+        digestsChosenInMenu.formUnion(meeting.copyIDs)
+        let now = nowProvider()
+        for digest in meeting.copyIDs.sorted() {
+            // Stored here too, for a meeting automation does not know at the moment.
+            persistSuppression(digest)
+            applyPolicy(.userAction(.suppressOccurrence(digest), now: now))
+        }
+        // A start that is already on its way ends now, not with the next refresh.
+        applyPolicyConfiguration(now: now)
+        openLink(of: meeting)
+    }
+
     func joinAndRecord(_ meeting: UpcomingMeeting) {
         openLink(of: meeting)
         record(meeting)
@@ -646,6 +677,7 @@ final class CalendarMeetingAutomationController: ObservableObject {
         // While automation is already starting a recording, that one goes on.
         guard premiumAccessProvider(), recordingStartTask == nil,
               recorderViewModel.state == .idle else { return }
+        digestsChosenInMenu.formUnion(meeting.copyIDs)
         recordingStartTask = Task { @MainActor [weak self] in
             guard let self else { return }
             defer { self.recordingStartTask = nil }
@@ -672,17 +704,19 @@ final class CalendarMeetingAutomationController: ObservableObject {
             self.activeCalendarRecording = ActiveCalendarRecordingContext(
                 handle: handle,
                 occurrenceDigest: meeting.id,
-                identity: identity
+                identity: identity,
+                meeting: meeting
             )
             let autoStopArmed = identity != nil && self.autoStopEnabled && self.canEnableAutoStop
                 && self.calendarAuthorization == .fullAccess
             self.calendarAutoStopTrackingActive = autoStopArmed
             if self.notificationService != nil {
-                self.handle(.dismissStartNotifications(meeting.id))
+                for digest in meeting.copyIDs { self.handle(.dismissStartNotifications(digest)) }
             }
             self.applyPolicy(.recordingStarted(
                 handle: handle,
                 occurrenceDigest: meeting.id,
+                copies: meeting.copyIDs,
                 identity: identity,
                 autoStopArmed: autoStopArmed,
                 now: self.nowProvider()
@@ -690,11 +724,17 @@ final class CalendarMeetingAutomationController: ObservableObject {
         }
     }
 
+    private func upcomingMeeting(withDigest digest: String) -> UpcomingMeeting? {
+        upcomingMeetings.first { $0.copyIDs.contains(digest) }
+    }
+
     /// The link automation follows this meeting's call by, nil when it does not watch it.
+    /// Only the call the menu opens counts: another link in the event is another call.
     private func automationLink(for meeting: UpcomingMeeting) -> CalendarMeetingCanonicalLink? {
-        guard let occurrence = currentOccurrences.first(where: { $0.id == meeting.id }) else { return nil }
-        let opened = meeting.joinLink.flatMap { MeetingLinkParser().parse(url: $0.url) }
-        return opened.flatMap { occurrence.meetingLinks.contains($0) ? $0 : nil } ?? occurrence.meetingLinks.first
+        guard let occurrence = currentOccurrences.first(where: { $0.id == meeting.id }),
+              let opened = meeting.joinLink.flatMap({ MeetingLinkParser().parse(url: $0.url) }),
+              occurrence.meetingLinks.contains(opened) else { return nil }
+        return opened
     }
 
     func setCalendar(_ calendarID: String, enabled: Bool) {
@@ -1667,9 +1707,17 @@ final class CalendarMeetingAutomationController: ObservableObject {
     ) -> Bool {
         currentOccurrences.contains { occurrence in
             selectedCalendarIDs.contains(occurrence.calendarID)
-                && occurrence.isInsideJoinWindow(at: now)
+                && (occurrence.isInsideJoinWindow(at: now) || isJoinedEarly(occurrence, at: now))
                 && (link.map(occurrence.meetingLinks.contains) ?? occurrence.providers.contains(provider))
         }
+    }
+
+    /// A call opened from the menu before the join window belongs to its event already,
+    /// and is no call without one.
+    private func isJoinedEarly(_ occurrence: CalendarMeetingOccurrence, at now: Date) -> Bool {
+        digestsChosenInMenu.contains(occurrence.occurrenceDigest)
+            && now < occurrence.startDate
+            && occurrence.startDate.timeIntervalSince(now) <= 60 * 60
     }
 
     private func appendNativeSignals(

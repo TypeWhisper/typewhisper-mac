@@ -137,9 +137,11 @@ enum CalendarMeetingAutomationEvent: Equatable, Sendable {
     case timeAdvanced(Date)
     case userAction(CalendarMeetingAutomationUserAction, now: Date)
     /// `identity` is nil for a recording from the menu whose call cannot be detected.
+    /// `copies` are the same meeting in other calendars, recorded along with it.
     case recordingStarted(
         handle: CalendarMeetingRecordingHandle,
         occurrenceDigest: String,
+        copies: Set<String> = [],
         identity: CalendarMeetingCanonicalLink?,
         autoStopArmed: Bool,
         now: Date
@@ -384,13 +386,15 @@ struct CalendarMeetingAutomationPolicy: Sendable {
         case .recordingStarted(
             let handle,
             let occurrenceDigest,
+            let copies,
             let identity,
             let autoStopArmed,
             let now
         ):
             requestedStart = nil
             clearPendingStart(effects: &effects)
-            armedOccurrenceDigests.remove(occurrenceDigest)
+            let recordedDigests = copies.union([occurrenceDigest])
+            armedOccurrenceDigests.subtract(recordedDigests)
             activeRecording = ActiveRecording(
                 handle: handle,
                 occurrenceDigest: occurrenceDigest,
@@ -402,7 +406,7 @@ struct CalendarMeetingAutomationPolicy: Sendable {
                 signalReturnSince: nil,
                 hasObservedSignal: false
             )
-            recordedOccurrenceDigests.insert(occurrenceDigest)
+            recordedOccurrenceDigests.formUnion(recordedDigests)
             effects.append(.replaceScheduledReminders(upcomingReminders(at: now)))
             updateCollector(at: now, effects: &effects)
             evaluateAutoStop(at: now, effects: &effects)

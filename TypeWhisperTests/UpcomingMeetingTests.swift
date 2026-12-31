@@ -91,6 +91,19 @@ final class UpcomingMeetingTests: XCTestCase {
         XCTAssertEqual(meetings.map(\.title), ["Original", "Later in the same room"])
     }
 
+    func testACopyWithAnotherLinkHidesNoOtherMeeting() {
+        func invitation(_ title: String, _ identifier: String, link: String) -> CalendarEventSnapshot {
+            event(title, startsIn: 10, link: link) { $0.externalIdentifier = identifier }
+        }
+        let meetings = UpcomingMeeting.meetings(in: [
+            invitation("A", "uid-1", link: zoom(1)),
+            invitation("B, a copy of A", "uid-1", link: zoom(2)),
+            invitation("C", "uid-2", link: zoom(2)),
+        ])
+        XCTAssertEqual(meetings.map(\.title), ["A", "C"])
+        XCTAssertEqual(meetings.map(\.copyIDs.count), [2, 1])
+    }
+
     func testEveryOccurrenceOfASeriesStandsForItself() {
         let day = 24.0 * 60
         func occurrence(_ minutes: Double, configure: (inout CalendarEventSnapshot) -> Void = { _ in }) -> CalendarEventSnapshot {
@@ -269,7 +282,7 @@ final class UpcomingMeetingMenuTests: XCTestCase {
     private func sections(
         _ meetings: [UpcomingMeeting],
         at minutes: Double,
-        recorded: (id: String, since: Date)? = nil
+        recorded: RecordedMeeting? = nil
     ) -> [UpcomingMeetingMenu.Section] {
         let menu = UpcomingMeetingMenu.make(
             isEnabled: true, authorization: .fullAccess, meetings: meetings, recorded: recorded,
@@ -359,7 +372,7 @@ final class UpcomingMeetingMenuTests: XCTestCase {
     func testTheRecordedMeetingComesFirstWithoutARecordAction() {
         let recorded = meeting("Design Review", link: zoom(1))
         let other = meeting("Planning", at: 40, link: zoom(2))
-        let state = (id: recorded.id, since: start.addingTimeInterval(60))
+        let state = RecordedMeeting(id: recorded.id, since: start.addingTimeInterval(60))
 
         let quiet = sections([recorded, other], at: 5, recorded: state)
         XCTAssertEqual(quiet.map(\.header), ["Meeting"])
@@ -369,6 +382,37 @@ final class UpcomingMeetingMenuTests: XCTestCase {
         let due = sections([recorded, other], at: 35, recorded: state)
         XCTAssertEqual(due.map(\.header), ["Meeting", "Next Meeting in 5 min"])
         XCTAssertNil(due.last?.direct, "Only one recording runs at a time")
+    }
+
+    /// The calendar returns nothing that has ended, but the recording goes on.
+    func testTheRecordedMeetingStaysWhenItRunsOverItsEnd() {
+        let recorded = meeting("Design Review", lasting: 45, link: zoom(1))
+        let state = RecordedMeeting(id: recorded.id, since: start, meeting: recorded)
+        for others in [[], [meeting("Planning", at: 90, link: zoom(2))]] {
+            let sections = sections(others, at: 50, recorded: state)
+            XCTAssertEqual(sections.map(\.header), ["Meeting"])
+            XCTAssertEqual(sections.first?.rows.map(\.title), ["Design Review"])
+            XCTAssertNotNil(sections.first?.rows.first?.meeting.joinLink)
+        }
+    }
+
+    /// Automation can record the copy from the other calendar.
+    func testARecordedCopyIsTheMeetingInTheMenu() throws {
+        let copies = ["work", "shared"].map { identifier in
+            var event = CalendarEventSnapshot(
+                eventIdentifier: identifier, externalIdentifier: "uid-1", title: "Design Review",
+                startDate: start, endDate: start.addingTimeInterval(45 * 60)
+            )
+            event.url = URL(string: zoom(1))
+            return event
+        }
+        let meetings = UpcomingMeeting.meetings(in: copies)
+        XCTAssertEqual(meetings.count, 1)
+        XCTAssertEqual(meetings.first?.copyIDs.count, 2)
+        for id in try XCTUnwrap(meetings.first).copyIDs {
+            let sections = sections(meetings, at: 5, recorded: RecordedMeeting(id: id, since: start))
+            XCTAssertEqual(sections.flatMap(\.rows).map(\.isRecorded), [true])
+        }
     }
 
     /// Between two updates the menu must not go stale, or the countdown would be wrong.

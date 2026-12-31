@@ -60,6 +60,10 @@ final class MeetingJoinLinkParserTests: XCTestCase {
             "https://help.webex.com/article/abc",
             "https://acme.webex.com/acme/globalcallin.php?MTID=m1",
             "https://acme.webex.com/acme/j.php",
+            "https://acme.webex.com/webappng/sites/acme/meeting/../../../../pricing",
+            "https://acme.webex.com/webappng/sites/acme/meeting/%2E./pricing",
+            "https://meet.jit.si/%2e%2e",
+            "https://meet.goto.com/../x",
             "https://facetime.apple.com/join",
             "https://whereby.com/pricing",
             "https://evilwhereby.com/room",
@@ -90,6 +94,10 @@ final class MeetingJoinLinkParserTests: XCTestCase {
             "Only the number and the passcode of an app link are used"
         )
         XCTAssertNil(opened("zoommtg://evil.example/join?confno=123456789"))
+        XCTAssertNil(opened("zoommtg://meet.goto.com/join?confno=123456789"), "A Zoom link opens Zoom")
+        XCTAssertEqual(
+            opened("zoommtg://us02web.zoom.us/join?confno=123456789"), "https://us02web.zoom.us/j/123456789"
+        )
         XCTAssertEqual(
             opened("msteams:/l/meetup-join/19%3ameeting_a%40thread.v2/0"),
             "https://teams.microsoft.com/l/meetup-join/19%3ameeting_a%40thread.v2/0"

@@ -35,6 +35,8 @@ struct CalendarEventSnapshot: Sendable, CalendarDataRedacting {
 struct UpcomingMeeting: Identifiable, Equatable, Sendable, CalendarDataRedacting {
     /// The digest Meeting Automation gives the same occurrence.
     let id: String
+    /// The digests of all calendar copies this meeting stands for, its own included.
+    private(set) var copyIDs: Set<String>
     let title: String
     let startDate: Date
     let endDate: Date
@@ -60,9 +62,11 @@ struct UpcomingMeeting: Identifiable, Equatable, Sendable, CalendarDataRedacting
             .filter { $0.isCanceled || $0.participationStatus == .declined }
             .compactMap(invitationKey))
 
-        var seenInvitations = Set<String>()
-        var seenCalls = Set<String>()
-        return events
+        var meetings: [UpcomingMeeting] = []
+        // Where in `meetings` an invitation or call is. A copy adds none of its own: with
+        // another link than the meeting shown, it would hide the event that has that link.
+        var places: [String: Int] = [:]
+        events
             .filter { event in
                 !event.isAllDay && !event.isCanceled && !event.isFree
                     && event.participationStatus.permitsReminder
@@ -75,14 +79,18 @@ struct UpcomingMeeting: Identifiable, Equatable, Sendable, CalendarDataRedacting
                 return (event, UpcomingMeeting(event: event, joinLink: link))
             }
             .sorted { isOrderedBefore($0.meeting, $1.meeting) }
-            .filter { event, meeting in
-                let isNewInvitation = invitationKey(event).map { seenInvitations.insert($0).inserted } ?? true
-                let isNewCall = meeting.joinLink.map {
-                    seenCalls.insert("\($0.identity)\u{0}\(event.startDate.timeIntervalSince1970)").inserted
-                } ?? true
-                return isNewInvitation && isNewCall
+            .forEach { event, meeting in
+                let keys = [
+                    invitationKey(event).map { "invitation\u{0}\($0)" },
+                    meeting.joinLink.map { "call\u{0}\($0.identity)\u{0}\(event.startDate.timeIntervalSince1970)" },
+                ].compactMap { $0 }
+                let known = Set(keys.compactMap { places[$0] })
+                for place in known { meetings[place].copyIDs.insert(meeting.id) }
+                guard known.isEmpty else { return }
+                for key in keys { places[key] = meetings.endIndex }
+                meetings.append(meeting)
             }
-            .map(\.meeting)
+        return meetings
     }
 
     private init(event: CalendarEventSnapshot, joinLink: MeetingJoinLink?) {
@@ -90,6 +98,7 @@ struct UpcomingMeeting: Identifiable, Equatable, Sendable, CalendarDataRedacting
             eventIdentifier: event.eventIdentifier,
             occurrenceStart: event.startDate
         )
+        copyIDs = [id]
         title = event.title.trimmingCharacters(in: .whitespacesAndNewlines)
         startDate = event.startDate
         endDate = event.endDate
@@ -129,6 +138,14 @@ struct UpcomingMeeting: Identifiable, Equatable, Sendable, CalendarDataRedacting
         case .pending, .delegated, .unknown, .declined: 2
         }
     }
+}
+
+/// The calendar meeting whose recording runs.
+struct RecordedMeeting: Equatable, Sendable {
+    let id: String
+    let since: Date
+    /// As last read. The calendar no longer returns a meeting that runs over its end.
+    var meeting: UpcomingMeeting?
 }
 
 /// What the menu shows at one moment.

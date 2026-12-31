@@ -32,7 +32,7 @@ enum UpcomingMeetingMenu: Equatable {
         isEnabled: Bool,
         authorization: CalendarMeetingCalendarAuthorization,
         meetings: [UpcomingMeeting],
-        recorded: (id: String, since: Date)?,
+        recorded: RecordedMeeting?,
         now: Date,
         calendar: Calendar = .autoupdatingCurrent
     ) -> UpcomingMeetingMenu {
@@ -41,7 +41,9 @@ enum UpcomingMeetingMenu: Equatable {
             // Where a profile forbids access, asking would lead nowhere.
             return authorization.permissionAction == .unavailable ? .hidden : .needsCalendarAccess
         }
-        let recordedMeeting = meetings.first { $0.id == recorded?.id }
+        let recordedMeeting = recorded.flatMap { recorded in
+            meetings.first { $0.copyIDs.contains(recorded.id) } ?? recorded.meeting
+        }
         let agenda = MeetingAgenda(meetings: meetings.filter { $0.id != recordedMeeting?.id }, now: now)
         let isDue = agenda.current.contains {
             now < $0.startDate.addingTimeInterval(MeetingAgenda.justStartedTime)
@@ -268,7 +270,11 @@ struct UpcomingMeetingMenuSection: View {
             if !row.isRecorded { recordButton(for: row.meeting) }
             if row.meeting.joinLink != nil {
                 Button {
-                    controller.openLink(of: row.meeting)
+                    if row.isRecorded {
+                        controller.openLink(of: row.meeting)
+                    } else {
+                        controller.joinWithoutRecording(row.meeting)
+                    }
                 } label: {
                     Label(
                         row.isRecorded

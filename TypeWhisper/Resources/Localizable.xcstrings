@@ -75209,7 +75209,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Grabando desde las %@"
+            "value" : "Grabando desde %@"
           }
         },
         "ru" : {
