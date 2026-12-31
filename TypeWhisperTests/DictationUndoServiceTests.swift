@@ -560,6 +560,35 @@ final class DictationUndoServiceTests: XCTestCase {
         XCTAssertTrue(harness.callbacks.isEmpty)
     }
 
+    func testActualRangeWriterPutsCaretBackWhenApplicationIgnoresWrite() {
+        // With the dictation still selected, the next key press would replace it.
+        for kind in [DictationUndoService.Kind.undo, .restore] {
+            let harness = AXReplacementHarness()
+            let service = harness.makeService()
+            harness.appliesWrite = false
+            XCTAssertEqual(service.perform(kind), .failed(.mutationFailed))
+            XCTAssertEqual(harness.value, "Processed.")
+            XCTAssertEqual(harness.selection, NSRange(location: 10, length: 0))
+
+            // The caret is where the snapshot expects it, so a second try is possible.
+            harness.appliesWrite = true
+            XCTAssertEqual(service.perform(kind), .success)
+        }
+    }
+
+    func testActualRangeWriterKeepsSelectionMadeMeanwhile() {
+        let harness = AXReplacementHarness()
+        let service = harness.makeService()
+        harness.appliesWrite = false
+        // The reads in the writer: before selecting, after selecting, after writing, before restoring.
+        let restoringRead = harness.readCount + 5
+        harness.beforeRead = { [unowned harness] read in
+            if read == restoringRead { harness.selection = NSRange(location: 3, length: 2) }
+        }
+        XCTAssertEqual(service.perform(.undo), .failed(.mutationFailed))
+        XCTAssertEqual(harness.selection, NSRange(location: 3, length: 2))
+    }
+
     func testActualRangeWriterRejectsIgnoredSelectionBeforeWriting() {
         let harness = AXReplacementHarness()
         let service = harness.makeService()
