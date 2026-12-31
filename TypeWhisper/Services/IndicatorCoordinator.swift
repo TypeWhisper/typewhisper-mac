@@ -177,12 +177,32 @@ struct IndicatorPresentationState: Equatable {
         }
     }
 
+    @MainActor
+    static func resolve(
+        dictation: DictationViewModel,
+        recorderState: AudioRecorderViewModel.RecorderState,
+        previewActive: Bool = false
+    ) -> IndicatorPresentationState {
+        resolve(
+            dictationState: dictation.state,
+            recorderState: recorderState,
+            previewActive: previewActive,
+            isErrorFeedback: dictation.actionFeedbackIsError && dictation.actionFeedbackMessage != nil,
+            hasActionFeedback: dictation.actionFeedbackMessage != nil || dictation.indicatorWarningMessage != nil,
+            hideAfterInsertion: dictation.hideIndicatorAfterInsertion
+        )
+    }
+
     static func resolve(
         dictationState: DictationViewModel.State,
         recorderState: AudioRecorderViewModel.RecorderState,
         previewActive: Bool = false,
-        isErrorFeedback: Bool = false
+        isErrorFeedback: Bool = false,
+        hasActionFeedback: Bool = true,
+        hideAfterInsertion: Bool = false
     ) -> IndicatorPresentationState {
+        let hide = hideAfterInsertion && dictationState == .inserting && !hasActionFeedback && !isErrorFeedback
+        let dictationState = hide ? .idle : dictationState
         switch dictationState {
         case .recording, .processing, .inserting, .error:
             return IndicatorPresentationState(
@@ -286,7 +306,7 @@ struct IndicatorPresentationData {
         preview: IndicatorPreviewSession = .shared
     ) -> IndicatorPresentationData {
         let presentation = IndicatorPresentationState.resolve(
-            dictationState: dictation.state,
+            dictation: dictation,
             recorderState: recorder.indicatorState,
             previewActive: preview.isActive
         )

@@ -198,6 +198,7 @@ enum SettingsBackupExporter {
         var soundError: String? = nil
         var indicatorStyle: String? = nil
         var indicatorTheme: String? = nil
+        var indicatorHideAfterInsertion: Bool? = nil
         var indicatorVisibleInScreenCaptures: Bool? = nil
         var indicatorTranscriptPreviewEnabled: Bool? = nil
         var liveFieldTranscriptEnabled: Bool? = nil
@@ -256,6 +257,7 @@ enum SettingsBackupExporter {
             if soundError != nil { count += 1 }
             if indicatorStyle != nil { count += 1 }
             if indicatorTheme != nil { count += 1 }
+            if indicatorHideAfterInsertion != nil { count += 1 }
             if indicatorVisibleInScreenCaptures != nil { count += 1 }
             if indicatorTranscriptPreviewEnabled != nil { count += 1 }
             if liveFieldTranscriptEnabled != nil { count += 1 }
@@ -604,6 +606,7 @@ enum SettingsBackupExporter {
                 soundError: userDefaults.string(forKey: UserDefaultsKeys.soundError),
                 indicatorStyle: userDefaults.string(forKey: UserDefaultsKeys.indicatorStyle),
                 indicatorTheme: userDefaults.string(forKey: UserDefaultsKeys.indicatorTheme),
+                indicatorHideAfterInsertion: userDefaults.object(forKey: UserDefaultsKeys.indicatorHideAfterInsertion) as? Bool,
                 indicatorVisibleInScreenCaptures: userDefaults.object(forKey: UserDefaultsKeys.indicatorVisibleInScreenCaptures) as? Bool,
                 indicatorTranscriptPreviewEnabled: userDefaults.object(forKey: UserDefaultsKeys.indicatorTranscriptPreviewEnabled) as? Bool,
                 liveFieldTranscriptEnabled: userDefaults.object(forKey: UserDefaultsKeys.liveFieldTranscriptEnabled) as? Bool,
@@ -1089,6 +1092,7 @@ enum SettingsBackupExporter {
             apply(indicatorTheme.rawValue, forKey: UserDefaultsKeys.indicatorTheme)
             indicatorThemeDidChange?(indicatorTheme)
         }
+        apply(preferences.indicatorHideAfterInsertion, forKey: UserDefaultsKeys.indicatorHideAfterInsertion)
         apply(preferences.indicatorVisibleInScreenCaptures, forKey: UserDefaultsKeys.indicatorVisibleInScreenCaptures)
         apply(preferences.indicatorTranscriptPreviewEnabled, forKey: UserDefaultsKeys.indicatorTranscriptPreviewEnabled)
         apply(preferences.liveFieldTranscriptEnabled, forKey: UserDefaultsKeys.liveFieldTranscriptEnabled)

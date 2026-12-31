@@ -330,8 +330,12 @@ final class DictationViewModel: ObservableObject {
         let requestUptimeNanoseconds: UInt64
     }
 
+    // Sample the preference after insertion. The wizard and API still see the full inserting interval.
+    private(set) var hideIndicatorAfterInsertion = false
+
     @Published var state: State = .idle {
         didSet {
+            if state != .inserting { hideIndicatorAfterInsertion = false }
             refreshCancellationAvailability()
             updateSubmitOnEnterAvailability()
             clearCancelWarningIfStateNoLongerMatches()
@@ -1101,6 +1105,10 @@ final class DictationViewModel: ObservableObject {
 
     nonisolated static func persistLiveFieldTranscriptEnabled(_ enabled: Bool, defaults: UserDefaults = .standard) {
         defaults.set(enabled, forKey: UserDefaultsKeys.liveFieldTranscriptEnabled)
+    }
+
+    nonisolated static func loadIndicatorHideAfterInsertion(defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: UserDefaultsKeys.indicatorHideAfterInsertion)
     }
 
     nonisolated static func loadIndicatorVisibleInScreenCaptures(defaults: UserDefaults = .standard) -> Bool {
@@ -3821,6 +3829,7 @@ final class DictationViewModel: ObservableObject {
                     pipelineSteps.append(localizedAppText("Recovery fallback", de: "Recovery-Fallback"))
                 }
 
+                var didInsertText = false
                 // Route to action plugin or insert text
                 // The action's result appears in the banner; VoiceOver hears it after the
                 // transcription announcement below.
@@ -3860,7 +3869,6 @@ final class DictationViewModel: ObservableObject {
                         shouldTrackTargetAppCorrectionLearning
                             || improveTypeWhisperCaptureEnabled
                     ) && resolvedOutputFormat == nil
-                    var didInsertText = false
                     var shouldUseNormalInsertion = true
                     var insertionResult: TextInsertionService.InsertionResult?
 
@@ -4144,11 +4152,12 @@ final class DictationViewModel: ObservableObject {
                     pendingURLResolution: activeApp.url == nil ? pendingURLResolution : nil
                 )
 
+                hideIndicatorAfterInsertion = didInsertText && Self.loadIndicatorHideAfterInsertion()
                 state = .inserting
                 if actionFeedbackMessage != nil {
                     startActionFeedbackLifetime(duration: actionDisplayDuration)
                 } else {
-                    scheduleInsertingReset(after: .seconds(1.5))
+                    scheduleInsertingReset(after: Self.successfulInsertionDuration)
                 }
             } catch {
                 saveDeferredPostProcessingUsageCounts()
@@ -6343,6 +6352,8 @@ final class DictationViewModel: ObservableObject {
             resetDictationState()
         }
     }
+
+    static let successfulInsertionDuration: Duration = .seconds(1.5)
 
     private func scheduleInsertingReset(after delay: Duration) {
         insertingResetTask?.cancel()

@@ -411,6 +411,7 @@ private struct DiagnosticsReport: Encodable {
         let modelAutoUnloadSeconds: Int
         let modelAutoUnloadPolicy: String
         let indicatorStyle: String
+        let indicatorHideAfterInsertion: Bool
         let indicatorVisibleInScreenCaptures: Bool
         let indicatorSupportsTranscriptPreview: Bool
         let indicatorTranscriptPreviewEnabled: Bool
@@ -520,6 +521,7 @@ final class ErrorLogService: ObservableObject {
         let outputSnapshot = CoreAudioOutputVolumeController().defaultOutputSnapshot()
         let modelAutoUnloadSeconds = ModelAutoUnloadPolicy.effectiveSeconds(defaults: defaults)
         let indicatorStyle = DictationViewModel.loadIndicatorStyle(defaults: defaults)
+        let indicatorHideAfterInsertion = DictationViewModel.loadIndicatorHideAfterInsertion(defaults: defaults)
         let indicatorVisibleInScreenCaptures = DictationViewModel.loadIndicatorVisibleInScreenCaptures(defaults: defaults)
         let indicatorPreviewEnabled = DictationViewModel.loadIndicatorTranscriptPreviewEnabled(defaults: defaults)
         let indicatorPreviewOffset = DictationViewModel.loadIndicatorTranscriptPreviewFontSizeOffset(defaults: defaults)
@@ -683,6 +685,7 @@ final class ErrorLogService: ObservableObject {
                 modelAutoUnloadSeconds: modelAutoUnloadSeconds,
                 modelAutoUnloadPolicy: ModelAutoUnloadPolicy.policyName(seconds: modelAutoUnloadSeconds),
                 indicatorStyle: indicatorStyle.rawValue,
+                indicatorHideAfterInsertion: indicatorHideAfterInsertion,
                 indicatorVisibleInScreenCaptures: indicatorVisibleInScreenCaptures,
                 indicatorSupportsTranscriptPreview: indicatorStyle.supportsTranscriptPreview,
                 indicatorTranscriptPreviewEnabled: indicatorPreviewEnabled,
