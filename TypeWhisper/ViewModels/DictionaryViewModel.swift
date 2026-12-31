@@ -66,6 +66,9 @@ struct DictionaryEntryRow: Identifiable, Equatable {
 enum DictionaryListRowID: Hashable {
     case entry(UUID)
     case correctionGroup(String)
+    /// The header of an expanded group. It has its own ID, so the list drops the selection
+    /// of the collapsed row instead of keeping it on the header.
+    case correctionGroupHeader(String)
 }
 
 struct DictionaryCorrectionGroupRow: Identifiable, Equatable {
@@ -158,7 +161,8 @@ struct DictionaryVisibleListRow: Identifiable, Equatable {
     var id: DictionaryListRowID {
         switch content {
         case .entry(let row), .alias(let row, _): .entry(row.id)
-        case .collapsedGroup(let group), .expandedGroup(let group): group.id
+        case .collapsedGroup(let group): group.id
+        case .expandedGroup(let group): .correctionGroupHeader(group.replacement)
         }
     }
 

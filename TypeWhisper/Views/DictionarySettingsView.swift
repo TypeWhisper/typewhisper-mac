@@ -1923,32 +1923,50 @@ private struct DictionaryCorrectionGroupHeaderView: View {
     let addAlias: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            DisclosureGroup(isExpanded: $isExpanded) {
-                EmptyView()
+        HStack(spacing: 8) {
+            // A DisclosureGroup would become an outline row of the list, without the card around it.
+            Button {
+                isExpanded.toggle()
             } label: {
-                HStack(spacing: 8) {
-                    DictionaryTypeBadge(type: .correction)
-
-                    Text(group.replacementDisplayText)
-                        .font(.callout)
-                        .fontWeight(.semibold)
-                        .lineLimit(1)
-
-                    Text(localizedAppText(
-                        "\(group.aliases.count) variants",
-                        de: "\(group.aliases.count) Varianten",
-                        es: "\(group.aliases.count) variantes",
-                        ru: "Вариантов: \(group.aliases.count)"
-                    ))
-                    .font(.caption2)
+                Image(systemName: "chevron.right")
+                    .font(.caption)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color.secondary.opacity(0.10))
-                    .clipShape(Capsule())
-                }
+                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                    .frame(width: 14, height: 20)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(localizedAppText(
+                "Show variants of \(group.replacementDisplayText)",
+                de: "Varianten von \(group.replacementDisplayText) anzeigen",
+                ja: "\(group.replacementDisplayText)の別表記を表示",
+                zh: "显示\(group.replacementDisplayText)的变体",
+                es: "Mostrar variantes de \(group.replacementDisplayText)",
+                ru: "Показать варианты для «\(group.replacementDisplayText)»"
+            ))
+            .accessibilityValue(isExpanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
+
+            DictionaryTypeBadge(type: .correction)
+
+            Text(group.replacementDisplayText)
+                .font(.callout)
+                .fontWeight(.semibold)
+                .lineLimit(1)
+
+            Text(localizedAppText(
+                "\(group.aliases.count) variants",
+                de: "\(group.aliases.count) Varianten",
+                es: "\(group.aliases.count) variantes",
+                ru: "Вариантов: \(group.aliases.count)"
+            ))
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Color.secondary.opacity(0.10))
+            .clipShape(Capsule())
+
+            Spacer()
 
             Button {
                 addAlias()
