@@ -62,7 +62,9 @@
 		1C1000000000000000000005 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C1000000000000000000014 /* main.swift */; };
 		1C1000000000000000000006 /* TypeWhisperICloudBridge.xpc in Embed XPC Services */ = {isa = PBXBuildFile; fileRef = 1C1000000000000000000018 /* TypeWhisperICloudBridge.xpc */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		CA1E00000000000000000001 /* CalendarMeetingAutomationModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA1F00000000000000000001 /* CalendarMeetingAutomationModels.swift */; };
+		CA1E00000000000000002013 /* UpcomingMeeting.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA1F00000000000000002013 /* UpcomingMeeting.swift */; };
 		CA1E00000000000000000002 /* MeetingLinkParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA1F00000000000000000002 /* MeetingLinkParser.swift */; };
+		CA1E00000000000000002012 /* MeetingJoinLinkParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA1F00000000000000002012 /* MeetingJoinLinkParser.swift */; };
 		CA1E00000000000000000003 /* BrowserURLResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA1F00000000000000000003 /* BrowserURLResolver.swift */; };
 		BE7C00000000000000000001 /* BrowserExtensionContextStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE7C00000000000000000002 /* BrowserExtensionContextStore.swift */; };
 		CA1E00000000000000000004 /* EventKitCalendarMeetingProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA1F00000000000000000004 /* EventKitCalendarMeetingProvider.swift */; };
@@ -75,6 +77,8 @@
 		CA1E0000000000000000000A /* CalendarMeetingSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA1F0000000000000000000A /* CalendarMeetingSettingsSection.swift */; };
 		CA1E0000000000000000000B /* MeetingAutomationCountdownIndicator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA1F0000000000000000000B /* MeetingAutomationCountdownIndicator.swift */; };
 		CA2E00000000000000000001 /* MeetingLinkParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA2F00000000000000000001 /* MeetingLinkParserTests.swift */; };
+		CA2E00000000000000002013 /* UpcomingMeetingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA2F00000000000000002013 /* UpcomingMeetingTests.swift */; };
+		CA2E00000000000000002012 /* MeetingJoinLinkParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA2F00000000000000002012 /* MeetingJoinLinkParserTests.swift */; };
 		CA2E00000000000000000002 /* BrowserURLResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA2F00000000000000000002 /* BrowserURLResolverTests.swift */; };
 		CA2E00000000000000000003 /* CalendarMeetingEventProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA2F00000000000000000003 /* CalendarMeetingEventProviderTests.swift */; };
 		CA2E00000000000000000004 /* MeetingAudioActivityCollectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA2F00000000000000000004 /* MeetingAudioActivityCollectorTests.swift */; };
@@ -1076,7 +1080,9 @@
 		1C1000000000000000000016 /* TypeWhisperICloudBridge.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TypeWhisperICloudBridge.entitlements; sourceTree = "<group>"; };
 		1C1000000000000000000018 /* TypeWhisperICloudBridge.xpc */ = {isa = PBXFileReference; explicitFileType = "wrapper.xpc-service"; includeInIndex = 0; path = TypeWhisperICloudBridge.xpc; sourceTree = BUILT_PRODUCTS_DIR; };
 		CA1F00000000000000000001 /* CalendarMeetingAutomationModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarMeetingAutomationModels.swift; sourceTree = "<group>"; };
+		CA1F00000000000000002013 /* UpcomingMeeting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpcomingMeeting.swift; sourceTree = "<group>"; };
 		CA1F00000000000000000002 /* MeetingLinkParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingLinkParser.swift; sourceTree = "<group>"; };
+		CA1F00000000000000002012 /* MeetingJoinLinkParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingJoinLinkParser.swift; sourceTree = "<group>"; };
 		CA1F00000000000000000003 /* BrowserURLResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserURLResolver.swift; sourceTree = "<group>"; };
 		BE7C00000000000000000002 /* BrowserExtensionContextStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserExtensionContextStore.swift; sourceTree = "<group>"; };
 		CA1F00000000000000000004 /* EventKitCalendarMeetingProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventKitCalendarMeetingProvider.swift; sourceTree = "<group>"; };
@@ -1089,6 +1095,8 @@
 		CA1F0000000000000000000A /* CalendarMeetingSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarMeetingSettingsSection.swift; sourceTree = "<group>"; };
 		CA1F0000000000000000000B /* MeetingAutomationCountdownIndicator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingAutomationCountdownIndicator.swift; sourceTree = "<group>"; };
 		CA2F00000000000000000001 /* MeetingLinkParserTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MeetingLinkParserTests.swift; sourceTree = "<group>"; };
+		CA2F00000000000000002013 /* UpcomingMeetingTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = UpcomingMeetingTests.swift; sourceTree = "<group>"; };
+		CA2F00000000000000002012 /* MeetingJoinLinkParserTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MeetingJoinLinkParserTests.swift; sourceTree = "<group>"; };
 		CA2F00000000000000000002 /* BrowserURLResolverTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BrowserURLResolverTests.swift; sourceTree = "<group>"; };
 		CA2F00000000000000000003 /* CalendarMeetingEventProviderTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CalendarMeetingEventProviderTests.swift; sourceTree = "<group>"; };
 		CA2F00000000000000000004 /* MeetingAudioActivityCollectorTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MeetingAudioActivityCollectorTests.swift; sourceTree = "<group>"; };
@@ -2608,6 +2616,7 @@
 			isa = PBXGroup;
 			children = (
 				CA1F00000000000000000001 /* CalendarMeetingAutomationModels.swift */,
+				CA1F00000000000000002013 /* UpcomingMeeting.swift */,
 				BB00000000000000000005 /* TranscriptionResult.swift */,
 				7C49EB68A11DC0D45E0EBF0F /* SpeakerTranscript.swift */,
 				8CA59FC6363A584E600C570D /* VoiceProfile.swift */,
@@ -2664,6 +2673,7 @@
 				BB00000000000000000361 /* ClipboardContentFormatter.swift */,
 				BB00000000000000000032 /* TextInsertionService.swift */,
 				CA1F00000000000000000002 /* MeetingLinkParser.swift */,
+				CA1F00000000000000002012 /* MeetingJoinLinkParser.swift */,
 				CA1F00000000000000000003 /* BrowserURLResolver.swift */,
 				BE7C00000000000000000002 /* BrowserExtensionContextStore.swift */,
 				CA1F00000000000000000004 /* EventKitCalendarMeetingProvider.swift */,
@@ -3924,6 +3934,8 @@
 				4D0D00000000000000000018 /* ModuleEngineOffersTests.swift */,
 				4D0D0000000000000000001C /* PremiumPluginDownloadTests.swift */,
 				CA2F00000000000000000001 /* MeetingLinkParserTests.swift */,
+				CA2F00000000000000002013 /* UpcomingMeetingTests.swift */,
+				CA2F00000000000000002012 /* MeetingJoinLinkParserTests.swift */,
 				CA2F00000000000000000002 /* BrowserURLResolverTests.swift */,
 				CA2F00000000000000000003 /* CalendarMeetingEventProviderTests.swift */,
 				CA2F00000000000000000004 /* MeetingAudioActivityCollectorTests.swift */,
@@ -6332,6 +6344,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				CA2E00000000000000000001 /* MeetingLinkParserTests.swift in Sources */,
+				CA2E00000000000000002013 /* UpcomingMeetingTests.swift in Sources */,
+				CA2E00000000000000002012 /* MeetingJoinLinkParserTests.swift in Sources */,
 				CA2E00000000000000000002 /* BrowserURLResolverTests.swift in Sources */,
 				CA2E00000000000000000003 /* CalendarMeetingEventProviderTests.swift in Sources */,
 				CA2E00000000000000000004 /* MeetingAudioActivityCollectorTests.swift in Sources */,
@@ -6515,7 +6529,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				CA1E00000000000000000001 /* CalendarMeetingAutomationModels.swift in Sources */,
+				CA1E00000000000000002013 /* UpcomingMeeting.swift in Sources */,
 				CA1E00000000000000000002 /* MeetingLinkParser.swift in Sources */,
+				CA1E00000000000000002012 /* MeetingJoinLinkParser.swift in Sources */,
 				CA1E00000000000000000003 /* BrowserURLResolver.swift in Sources */,
 				BE7C00000000000000000001 /* BrowserExtensionContextStore.swift in Sources */,
 				CA1E00000000000000000004 /* EventKitCalendarMeetingProvider.swift in Sources */,
