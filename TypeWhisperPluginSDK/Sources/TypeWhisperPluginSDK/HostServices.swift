@@ -827,7 +827,7 @@ public enum PluginHTTPClient {
         guard connectionPurpose != "transcription:fish-audio", retries < 2 else { return nil }
         // OpenAI and servers with its API also answer 429 when the account has no credit left.
         // Waiting does not change that, and every retry would upload the recording again.
-        guard body.range(of: Data("insufficient_quota".utf8)) == nil else { return nil }
+        guard !reportsInsufficientQuota(body) else { return nil }
 
         // A longer wait goes straight to recovery. Never retry before the server allows it.
         let maximum: Duration = .seconds(3)
@@ -848,6 +848,15 @@ public enum PluginHTTPClient {
         let now = response.value(forHTTPHeaderField: "Date").flatMap(formatter.date(from:)) ?? Date()
         let seconds = max(0, date.timeIntervalSince(now))
         return seconds <= Self.seconds(of: maximum) ? .seconds(seconds) : nil
+    }
+
+    private static func reportsInsufficientQuota(_ body: Data) -> Bool {
+        let code = "insufficient_quota"
+        // Servers wrap the error in different ways, so the plain text decides first.
+        if body.range(of: Data(code.utf8)) != nil { return true }
+        guard let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+              let error = json["error"] as? [String: Any] else { return false }
+        return error["code"] as? String == code || error["type"] as? String == code
     }
 
     /// Full jitter: `random(0, min(cap, base * 2^attempt))`, the shipped consensus.

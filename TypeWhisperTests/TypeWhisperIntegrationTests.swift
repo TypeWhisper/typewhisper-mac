@@ -23390,14 +23390,19 @@ extension TypeWhisperIntegrationTests {
         private let lock = NSLock()
         private let responses: [(Int, String?)]
         private let body: String?
+        private let beforeResponse: (@Sendable () async -> Void)?
         private var count = 0
         private var delays: [Duration] = []
         var requests: Int { lock.withLock { count } }
         var waits: [Duration] { lock.withLock { delays } }
 
-        init(_ responses: [(Int, String?)], body: String? = nil) {
+        init(
+            _ responses: [(Int, String?)], body: String? = nil,
+            beforeResponse: (@Sendable () async -> Void)? = nil
+        ) {
             self.responses = responses
             self.body = body
+            self.beforeResponse = beforeResponse
             PluginHTTPClient.configureForTesting { _ in self }
             PluginHTTPClient.configureRetryForTesting { delay in
                 self.lock.withLock { self.delays.append(delay) }
@@ -23409,6 +23414,7 @@ extension TypeWhisperIntegrationTests {
                 defer { count += 1 }
                 return responses[min(count, responses.count - 1)]
             }
+            await beforeResponse?()
             var headers = ["Date": "Mon, 01 Jan 2024 12:00:00 GMT"]
             headers["Retry-After"] = retryAfter
             let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: headers)!
@@ -23479,12 +23485,18 @@ extension TypeWhisperIntegrationTests {
 
     func testRateLimitDoesNotUploadAgainWhenTheAccountHasNoCredit() async throws {
         defer { PluginHTTPClient.resetTestingHooks() }
-        let session = RateLimitSession([(429, nil)], body: #"{"error": {"code": "insufficient_quota"}}"#)
-        let (body, response) = try await session.upload()
-        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 429)
-        XCTAssertTrue(String(decoding: body, as: UTF8.self).contains("insufficient_quota"))
-        XCTAssertEqual(session.requests, 1)
-        XCTAssertTrue(session.waits.isEmpty)
+        for answer in [
+            #"{"error": {"code": "insufficient_quota"}}"#,
+            #"{"error": {"code": "insufficient\u005fquota"}}"#,
+            #"{"error": {"type": "insufficient\u005fquota", "code": null}}"#
+        ] {
+            let session = RateLimitSession([(429, nil)], body: answer)
+            let (body, response) = try await session.upload()
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 429)
+            XCTAssertEqual(String(decoding: body, as: UTF8.self), answer)
+            XCTAssertEqual(session.requests, 1, answer)
+            XCTAssertTrue(session.waits.isEmpty, answer)
+        }
     }
 
     func testRateLimitLeavesPluginRetriesAndOtherRequestsAlone() async throws {
@@ -23506,9 +23518,10 @@ extension TypeWhisperIntegrationTests {
         defer { PluginHTTPClient.resetTestingHooks() }
         let session = RateLimitSession([(429, nil)])
         let sleeping = expectation(description: "Waiting for the next upload")
+        // Returns normally when cancelled, so only the client's own check can stop the upload.
         PluginHTTPClient.configureRetryForTesting { _ in
             sleeping.fulfill()
-            try await Task.sleep(for: .seconds(30))
+            try? await Task.sleep(for: .seconds(30))
         }
         let task = Task { try await session.upload() }
         await fulfillment(of: [sleeping], timeout: 2)
@@ -23518,6 +23531,24 @@ extension TypeWhisperIntegrationTests {
             XCTFail("Expected cancellation")
         } catch is CancellationError {}
         XCTAssertEqual(session.requests, 1)
+    }
+
+    func testRateLimitArrivingAfterCancellationSchedulesNoRetry() async throws {
+        defer { PluginHTTPClient.resetTestingHooks() }
+        let uploading = expectation(description: "Upload sent")
+        let session = RateLimitSession([(429, nil)], beforeResponse: {
+            uploading.fulfill()
+            try? await Task.sleep(for: .seconds(30))
+        })
+        let task = Task { try await session.upload() }
+        await fulfillment(of: [uploading], timeout: 2)
+        task.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("Expected cancellation")
+        } catch is CancellationError {}
+        XCTAssertEqual(session.requests, 1)
+        XCTAssertTrue(session.waits.isEmpty)
     }
 
     @MainActor
