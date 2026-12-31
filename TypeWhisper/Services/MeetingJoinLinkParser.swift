@@ -67,8 +67,9 @@ struct MeetingJoinLinkParser: Sendable {
     /// The event's own link comes before its location, the location before its notes, and
     /// within a text the first link wins: invitations put the call above other links.
     func joinLink(eventURL: URL?, location: String?, notes: String?) -> MeetingJoinLink? {
+        // A URL field is taken as it is, because a passcode can end in any character.
         if let eventURL, let link = joinLink(for: eventURL.absoluteString) { return link }
-        for text in [location, notes].compactMap({ $0 }) {
+        for text in [eventURL?.absoluteString, location, notes].compactMap({ $0 }) {
             if let link = joinLink(inText: text) { return link }
         }
         return nil
@@ -79,7 +80,9 @@ struct MeetingJoinLinkParser: Sendable {
         let range = NSRange(text.startIndex..<text.endIndex, in: text)
         for match in expression.matches(in: text, range: range) {
             guard let range = Range(match.range, in: text) else { continue }
-            if let link = joinLink(for: String(text[range])) { return link }
+            var candidate = text[range]
+            while let last = candidate.last, ".,;:!?)]}>*".contains(last) { candidate.removeLast() }
+            if let link = joinLink(for: String(candidate)) { return link }
         }
         return nil
     }
@@ -89,7 +92,6 @@ struct MeetingJoinLinkParser: Sendable {
         var value = candidate
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "&amp;", with: "&")
-        while let last = value.last, ".,;:!?)]}>*".contains(last) { value.removeLast() }
         // Browsers read a backslash as a slash, Foundation does not.
         guard !value.isEmpty, value.utf8.count <= Self.maximumLength, !value.contains("\\") else { return nil }
         if value.range(of: #"^[a-z][a-z0-9+.-]*:"#, options: [.regularExpression, .caseInsensitive]) == nil {

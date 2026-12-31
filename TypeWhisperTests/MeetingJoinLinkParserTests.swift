@@ -144,6 +144,22 @@ final class MeetingJoinLinkParserTests: XCTestCase {
         )
     }
 
+    func testOnlyALinkInATextLosesThePunctuationAfterIt() {
+        func link(ofEvent url: String) -> String? {
+            parser.joinLink(eventURL: URL(string: url), location: nil, notes: nil)?.url.absoluteString
+        }
+        XCTAssertEqual(link(ofEvent: "https://zoom.us/j/123456789?pwd=abc*"), "https://zoom.us/j/123456789?pwd=abc*")
+        XCTAssertEqual(
+            link(ofEvent: "zoommtg://zoom.us/join?confno=123456789&pwd=abc*"), "https://zoom.us/j/123456789?pwd=abc*"
+        )
+        XCTAssertEqual(
+            opened("(https://www.google.com/url?q=https%3A%2F%2Fzoom.us%2Fj%2F123456789%3Fpwd%3Dabc*&sa=D)."),
+            "https://zoom.us/j/123456789?pwd=abc*"
+        )
+        XCTAssertEqual(opened("Join (https://zoom.us/j/123456789?pwd=abc)."), "https://zoom.us/j/123456789?pwd=abc")
+        XCTAssertEqual(link(ofEvent: "https://zoom.us/j/123456789."), "https://zoom.us/j/123456789")
+    }
+
     func testTheSameCallHasOneIdentityWithoutItsPasscode() throws {
         let regional = try XCTUnwrap(parser.joinLink(inText: "https://us02web.zoom.us/j/123456789?pwd=secret"))
         let vanity = try XCTUnwrap(parser.joinLink(inText: "https://acme.zoom.us/wc/join/123456789"))
