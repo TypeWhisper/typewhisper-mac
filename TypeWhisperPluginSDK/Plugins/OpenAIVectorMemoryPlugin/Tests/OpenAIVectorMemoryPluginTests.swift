@@ -400,7 +400,7 @@ final class OpenAIVectorMemoryPluginTests: XCTestCase {
         try JSONEncoder.memoryEncoder.encode([memory]).write(to: directory.appendingPathComponent("entries.json"))
         try JSONEncoder().encode([memory.id.uuidString: "file_old"])
             .write(to: directory.appendingPathComponent("file-mapping.json"))
-        let note = #"[{"storeId":"vs_old","fileIds":["file_old"],"deletesStore":true,"mayMixProjects":false,"clearsMemories":true,"memoriesToReplace":{}}]"#
+        let note = #"[{"storeId":"vs_old","fileIds":["file_old"],"deletesStore":true,"mayMixProjects":false,"clearsMemories":true}]"#
         try Data(note.utf8).write(to: directory.appendingPathComponent("pending-deletions.json"))
 
         var plugin = activePlugin(host)
@@ -715,7 +715,7 @@ final class OpenAIVectorMemoryPluginTests: XCTestCase {
         try await first.store(saved)
         first.deactivate()
         // Only the note was saved. The memories still have the ID of the old file.
-        let note = #"[{"storeId":"vs_1","fileIds":["file_1"],"deletesStore":false,"mayMixProjects":false,"clearsMemories":false,"memoriesToReplace":{}}]"#
+        let note = #"[{"storeId":"vs_1","fileIds":["file_1"],"deletesStore":false,"mayMixProjects":false,"clearsMemories":false}]"#
         try Data(note.utf8).write(to: host.pluginDataDirectory.appendingPathComponent("pending-deletions.json"))
 
         let plugin = activePlugin(host)

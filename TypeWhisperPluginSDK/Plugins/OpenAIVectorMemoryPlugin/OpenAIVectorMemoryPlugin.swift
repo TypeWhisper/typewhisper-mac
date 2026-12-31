@@ -66,7 +66,8 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         var clearsMemories: Bool
         /// The other memories in a file, by its ID. They are only searchable there until each
         /// of them is in a new file, so the old one stays that long.
-        var memoriesToReplace: [String: Set<UUID>]
+        /// Nil in notes saved before there was this value.
+        var memoriesToReplace: [String: Set<UUID>]?
     }
 
     private struct WeakMemories {
@@ -235,7 +236,7 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
             let changed = change(memories)
             // The text can also be in a file that still waits for its replacement.
             var fileIds = Set(changed.compactMap { memories.fileMapping[$0] })
-            for (fileId, ids) in memories.pendingDeletions.flatMap(\.memoriesToReplace) where !ids.isDisjoint(with: changed) {
+            for (fileId, ids) in memories.pendingDeletions.flatMap({ $0.memoriesToReplace ?? [:] }) where !ids.isDisjoint(with: changed) {
                 fileIds.insert(fileId)
             }
             let affected = memories.fileMapping.filter { fileIds.contains($0.value) }
@@ -323,7 +324,8 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
             if deletesStore { state.memories.pendingDeletions[index].deletesStore = true }
             if mayMixProjects { state.memories.pendingDeletions[index].mayMixProjects = true }
             if clearsMemories { state.memories.pendingDeletions[index].clearsMemories = true }
-            state.memories.pendingDeletions[index].memoriesToReplace.merge(memoriesToReplace) { $0.union($1) }
+            state.memories.pendingDeletions[index].memoriesToReplace = memoriesToReplace
+                .merging(state.memories.pendingDeletions[index].memoriesToReplace ?? [:]) { $0.union($1) }
         } else {
             state.memories.pendingDeletions.append(PendingDeletion(
                 storeId: storeId, fileIds: fileIds, deletesStore: deletesStore, mayMixProjects: mayMixProjects,
@@ -336,13 +338,13 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     /// search would miss them without it. Call it with the lock held.
     private func isWaitingForReplacement(_ fileId: String) -> Bool {
         let memories = state.memories
-        let ids = memories.pendingDeletions.reduce(into: Set<UUID>()) { $0.formUnion($1.memoriesToReplace[fileId] ?? []) }
+        let ids = memories.pendingDeletions.reduce(into: Set<UUID>()) { $0.formUnion($1.memoriesToReplace?[fileId] ?? []) }
         return memories.entries.contains { ids.contains($0.id) && memories.fileMapping[$0.id] == nil }
     }
 
     /// Call it with the lock held.
     private func filesWaitingForReplacement() -> [String] {
-        state.memories.pendingDeletions.flatMap(\.memoriesToReplace.keys).filter(isWaitingForReplacement)
+        state.memories.pendingDeletions.flatMap { ($0.memoriesToReplace ?? [:]).keys }.filter(isWaitingForReplacement)
     }
 
     /// Starts deleting everything noted for deletion. An upload passes its own key, because
@@ -409,7 +411,7 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         lock.withLock {
             guard let index = state.memories.pendingDeletions.firstIndex(where: { $0.storeId == storeId }) else { return }
             state.memories.pendingDeletions[index].fileIds.subtract(fileIds)
-            for fileId in fileIds { state.memories.pendingDeletions[index].memoriesToReplace[fileId] = nil }
+            for fileId in fileIds { state.memories.pendingDeletions[index].memoriesToReplace?[fileId] = nil }
             if storeIsDeleted { state.memories.pendingDeletions[index].deletesStore = false }
             let pending = state.memories.pendingDeletions[index]
             if pending.fileIds.isEmpty, !pending.deletesStore { state.memories.pendingDeletions.remove(at: index) }
