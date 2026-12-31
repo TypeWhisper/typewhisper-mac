@@ -100,12 +100,25 @@ struct WorkflowOutputCheck: Equatable, Sendable {
     /// An inline instruction may be much longer than the message it asks to translate.
     /// Only exempt a short, delimited target, not a long request addressed to a person.
     private static func hasShortInlineTarget(_ source: String) -> Bool {
-        guard let separator = source.firstIndex(where: { ":：\n\"“«".contains($0) }) else { return false }
-        let instruction = source[..<separator].lowercased()
-        let target = source[source.index(after: separator)...].trimmingCharacters(in: .whitespacesAndNewlines)
-        return !target.isEmpty && target.count <= 24 && words(target).count <= 3
-            && ["translate", "write", "rewrite", "übersetz", "schreib", "tradui", "traduce", "переведи", "翻译", "訳し"]
-                .contains(where: instruction.contains)
+        func isShort(_ target: String) -> Bool {
+            !target.isEmpty && target.count <= 24 && words(target).count <= 3
+        }
+        let translate = ["translate", "übersetz", "tradui", "traduce", "переведи", "翻译", "訳し"]
+        if let separator = source.firstIndex(where: { ":：\n\"“«".contains($0) }) {
+            let instruction = source[..<separator].lowercased()
+            let target = source[source.index(after: separator)...].trimmingCharacters(in: .whitespacesAndNewlines)
+            if isShort(target), (translate + ["write", "rewrite", "schreib"]).contains(where: instruction.contains) {
+                return true
+            }
+        }
+        // The instruction may also be a sentence of its own: "D'accord. Please translate this
+        // into English." In "Okay. Please translate the report by Friday" nothing short is left
+        // to translate, only an acknowledgement addressed to a person.
+        let sentences = source.lowercased().split { ".!?。！？\n".contains($0) }
+        let others = sentences.filter { sentence in !translate.contains(where: sentence.contains) }
+        guard others.count < sentences.count else { return false }
+        let target = others.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        return isShort(target) && !acknowledgements.contains(words(target).joined(separator: " "))
     }
 
     /// Remove only leading model blocks. A dictation about the literal tag keeps it.

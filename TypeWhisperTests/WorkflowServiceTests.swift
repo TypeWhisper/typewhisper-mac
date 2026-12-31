@@ -1638,6 +1638,17 @@ final class WorkflowServiceTests: XCTestCase {
             )
             XCTFail("An acknowledgement would replace the request")
         } catch WorkflowOutputCheck.Failure.acknowledgement {}
+
+        let check = WorkflowOutputCheck(workflow: workflow, resolvedOutputFormat: nil)
+        for input in ["D'accord. Please translate this into English.", "Bitte übersetze das ins Englische. Alles klar."] {
+            XCTAssertNoThrow(try check.checked("Okay.", input: input), input)
+        }
+        for input in [
+            "Okay. Please translate the report by Friday afternoon.",
+            "Please translate the quarterly report into English for the team."
+        ] {
+            XCTAssertThrowsError(try check.checked("Understood.", input: input), input)
+        }
     }
 
     func testFineTunedCleanupCanExpandIntoAnotherLanguage() throws {
