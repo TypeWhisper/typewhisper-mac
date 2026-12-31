@@ -5,21 +5,21 @@
     <language>en</language>
     <description>Stable, release candidate, and daily updates for TypeWhisper.</description>
     <item>
+      <title>Version 1.9.1-daily.20261231</title>
+      <pubDate>Thu, 31 Dec 2026 05:01:22 +0000</pubDate>
+      <sparkle:version>1941</sparkle:version>
+      <sparkle:shortVersionString>1.9.1-daily.20261231</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:channel>daily</sparkle:channel>
+      <enclosure url="https://github.com/TypeWhisper/typewhisper-mac/releases/download/v1.9.1-daily.20261231/TypeWhisper-v1.9.1-daily.20261231.zip" sparkle:edSignature="89LrQvaWaxur/bfqI9dOH2i21s+GFMo5TCg//sdJoZ+LiH4OGErjzAPjOVzkZcL5W8XpH9l8J4FHvUIgxhynCw==" length="27553923" type="application/octet-stream" />
+    </item>
+    <item>
       <title>Version 1.9.2</title>
       <pubDate>Wed, 30 Dec 2026 22:40:07 +0000</pubDate>
       <sparkle:version>1938</sparkle:version>
       <sparkle:shortVersionString>1.9.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
       <enclosure url="https://github.com/TypeWhisper/typewhisper-mac/releases/download/v1.9.2/TypeWhisper-v1.9.2.zip" sparkle:edSignature="BEjJLEx2otE+N5o6PCXZuKY0HKZSLBexp53IXFOSsjsEUnOYK/t4V5j1DeZF+8ndsdi9D5JHlKYBj//RwCcoDA==" length="27545013" type="application/octet-stream" />
-    </item>
-    <item>
-      <title>Version 1.9.1-daily.20261230</title>
-      <pubDate>Wed, 30 Dec 2026 05:45:40 +0000</pubDate>
-      <sparkle:version>1932</sparkle:version>
-      <sparkle:shortVersionString>1.9.1-daily.20261230</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <sparkle:channel>daily</sparkle:channel>
-      <enclosure url="https://github.com/TypeWhisper/typewhisper-mac/releases/download/v1.9.1-daily.20261230/TypeWhisper-v1.9.1-daily.20261230.zip" sparkle:edSignature="Ur9P3BP+wDMB+DYzBXIBuBKNPVOpr8Im+ERJG4yGP3kAh5jsJEmFOHDo14uYS/eHF2yHF7oZR6sDlsMOHwFBDw==" length="27491658" type="application/octet-stream" />
     </item>
     <item>
       <title>Version 1.9.1-rc2</title>
