@@ -201,8 +201,8 @@ final class FillerWordsPlugin: NSObject, PostProcessorPlugin, @unchecked Sendabl
         return result + nsText.substring(from: resumeLocation)
     }
 
-    /// The words for 0 to 100 as the system spells them, lowercased. A German
-    /// article ("ein ein ein Termin") is none of them, because the number is "eins".
+    /// The words for 0 to 100 as the system spells them, lowercased, and other forms people use for
+    /// digits. A German article ("ein ein ein Termin") is none of them, because the number is "eins".
     private static func numberWords(language: String?, text: String) -> Set<String> {
         let language = baseLanguageCode(language) ?? recognizedLanguage(of: text)
         var words: Set = ["oh", "zwo"]
@@ -210,19 +210,41 @@ final class FillerWordsPlugin: NSObject, PostProcessorPlugin, @unchecked Sendabl
         if language == nil || language == "en" { words.insert("o") }
         // People say English numbers in other languages too. In a text whose
         // language is unknown, a number that stays is better than a lost digit.
-        let languages = language.map { [$0, "en"] } ?? ["en", "de", "es", "fr", "it", "nl", "pt"]
+        let languages = language.map { [$0, "en"] } ?? ["en", "de", "es", "fr", "it", "nl", "pt", "ru", "ja", "zh"]
         let formatter = NumberFormatter()
         formatter.numberStyle = .spellOut
         for language in languages {
+            words.formUnion(otherNumberWords[language] ?? [])
             formatter.locale = Locale(identifier: language)
             for number in 0...100 {
-                guard let word = formatter.string(from: number as NSNumber) else { continue }
                 // German comes with soft hyphens: "ein\u{AD}und\u{AD}zwanzig".
-                words.insert(word.replacingOccurrences(of: "\u{AD}", with: "").lowercased())
+                guard let word = formatter.string(from: number as NSNumber)?
+                    .replacingOccurrences(of: "\u{AD}", with: "").lowercased() else { continue }
+                words.insert(word)
+                if language == "de" {
+                    words.insert(["ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"].reduce(word) { word, letter in
+                        word.replacingOccurrences(of: letter.key, with: letter.value)
+                    })
+                }
             }
         }
         return words
     }
+
+    /// Number words the system does not write, by language: other genders, regional words, digits
+    /// as people say them in phone numbers, and Japanese in kana.
+    private static let otherNumberWords: [String: [String]] = [
+        "es": ["una"],
+        "fr": ["une", "septante", "huitante", "octante", "nonante"],
+        "it": ["una"],
+        "ja": [
+            "零", "ゼロ", "れい", "レイ", "まる", "マル", "いち", "に", "さん", "し", "よん", "ご",
+            "ろく", "しち", "なな", "はち", "く", "きゅう", "じゅう",
+        ],
+        "pt": ["uma", "duas", "meia", "dezasseis", "dezassete", "dezanove"],
+        "ru": ["одна", "одно", "две", "нуль"],
+        "zh": ["零", "两", "兩", "幺"],
+    ]
 
     private static func removeLatinFillerWords(
         from text: String,

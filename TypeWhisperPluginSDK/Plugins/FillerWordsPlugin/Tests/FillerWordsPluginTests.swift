@@ -229,6 +229,10 @@ final class FillerWordsPluginTests: XCTestCase {
             (nil, "five five five zero"), ("en", "Oh oh oh seven"), ("en-US", "o o o seven"), ("en", "twenty-one twenty-one twenty-one"),
             ("de", "null null null sieben"), ("de", "zwo zwo zwo"), ("de", "einundzwanzig einundzwanzig einundzwanzig"),
             ("de", "five five five"), ("fr", "deux deux deux"), ("ru", "пять пять пять"), ("ja", "一 一 一"),
+            ("de", "fuenf fuenf fuenf"), ("de", "zweiunddreissig zweiunddreissig zweiunddreissig"),
+            ("es", "una una una"), ("fr", "une une une"), ("fr", "septante septante septante"), ("it", "una una una"),
+            ("pt", "duas duas duas"), ("pt", "dezasseis dezasseis dezasseis"), ("ru", "одна одна одна"), ("ru", "две две две"),
+            ("ja", "ゼロ ゼロ ゼロ"), ("ja", "いち いち いち"), ("zh", "两 两 两"), ("zh-Hans", "幺 幺 幺"),
         ] {
             XCTAssertEqual(FillerWordsPlugin.collapseStutters(in: number, language: language), number)
         }
