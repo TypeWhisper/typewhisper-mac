@@ -81,10 +81,24 @@ struct MeetingJoinLinkParser: Sendable {
         for match in expression.matches(in: text, range: range) {
             guard let range = Range(match.range, in: text) else { continue }
             var candidate = text[range]
+            if standsAlone(range, in: text), let link = joinLink(for: String(candidate)) { return link }
             while let last = candidate.last, ".,;:!?)]}>*".contains(last) { candidate.removeLast() }
             if let link = joinLink(for: String(candidate)) { return link }
         }
         return nil
+    }
+
+    /// Alone on its line or in brackets or quotes, the link ends where the writer ended it.
+    /// Within a sentence, punctuation after it belongs to the sentence.
+    private func standsAlone(_ range: Range<String.Index>, in text: String) -> Bool {
+        let line = text.lineRange(for: range)
+        let before = text[line.lowerBound..<range.lowerBound].last
+        let after = text[range.upperBound..<line.upperBound].first
+        switch (before, after) {
+        case ("<", ">"), ("\"", "\""), ("'", "'"): return true
+        default:
+            return text[line].trimmingCharacters(in: .whitespacesAndNewlines) == text[range]
+        }
     }
 
     private func joinLink(for candidate: String, isUnwrapped: Bool = false) -> MeetingJoinLink? {

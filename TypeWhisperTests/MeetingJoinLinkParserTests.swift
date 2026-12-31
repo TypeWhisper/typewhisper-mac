@@ -156,7 +156,17 @@ final class MeetingJoinLinkParserTests: XCTestCase {
             opened("(https://www.google.com/url?q=https%3A%2F%2Fzoom.us%2Fj%2F123456789%3Fpwd%3Dabc*&sa=D)."),
             "https://zoom.us/j/123456789?pwd=abc*"
         )
+        for text in [
+            "https://zoom.us/j/123456789?pwd=abc*",
+            "Join Zoom Meeting\r\n https://zoom.us/j/123456789?pwd=abc* \r\nMeeting ID: 123 456 789",
+            "Join: <https://zoom.us/j/123456789?pwd=abc*>, then wait",
+            "<a href=\"https://zoom.us/j/123456789?pwd=abc*\">Join</a>",
+        ] {
+            XCTAssertEqual(opened(text), "https://zoom.us/j/123456789?pwd=abc*", text)
+        }
         XCTAssertEqual(opened("Join (https://zoom.us/j/123456789?pwd=abc)."), "https://zoom.us/j/123456789?pwd=abc")
+        XCTAssertEqual(opened("https://zoom.us/j/123456789?pwd=abc, room 4"), "https://zoom.us/j/123456789?pwd=abc")
+        XCTAssertEqual(opened("https://zoom.us/j/123456789."), "https://zoom.us/j/123456789")
         XCTAssertEqual(link(ofEvent: "https://zoom.us/j/123456789."), "https://zoom.us/j/123456789")
     }
 
