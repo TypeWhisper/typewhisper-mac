@@ -5343,6 +5343,37 @@
           "downloadCount": 28
         }
       ]
+    },
+    {
+      "id": "com.typewhisper.tinyasr",
+      "name": "TinyASR",
+      "author": "TypeWhisper",
+      "description": "Local speech-to-text while you speak, with small TinyASR models of about 35 MB per language. Recognizes which of your languages it hears.",
+      "category": "transcription",
+      "downloadCount": 0,
+      "descriptions": {
+        "de": "Lokale Spracherkennung schon beim Sprechen, mit kleinen TinyASR-Modellen von rund 35 MB je Sprache. Erkennt, welche deiner Sprachen gesprochen wird.",
+        "es": "Reconocimiento de voz local mientras hablas, con peque\u00f1os modelos TinyASR de unos 35 MB por idioma. Reconoce cu\u00e1l de tus idiomas oye.",
+        "ja": "\u8a71\u3057\u306a\u304c\u3089\u6587\u5b57\u8d77\u3053\u3057\u3059\u308b\u30ed\u30fc\u30ab\u30eb\u97f3\u58f0\u8a8d\u8b58\u3067\u3059\u3002\u8a00\u8a9e\u3054\u3068\u306b\u7d0435 MB\u306e\u5c0f\u3055\u306aTinyASR\u30e2\u30c7\u30eb\u3092\u4f7f\u3044\u3001\u3069\u306e\u8a00\u8a9e\u304c\u8a71\u3055\u308c\u3066\u3044\u308b\u304b\u3092\u8a8d\u8b58\u3057\u307e\u3059\u3002",
+        "ru": "\u041b\u043e\u043a\u0430\u043b\u044c\u043d\u043e\u0435 \u0440\u0430\u0441\u043f\u043e\u0437\u043d\u0430\u0432\u0430\u043d\u0438\u0435 \u0440\u0435\u0447\u0438 \u043f\u0440\u044f\u043c\u043e \u0432\u043e \u0432\u0440\u0435\u043c\u044f \u0434\u0438\u043a\u0442\u043e\u0432\u043a\u0438, \u0441 \u043d\u0435\u0431\u043e\u043b\u044c\u0448\u0438\u043c\u0438 \u043c\u043e\u0434\u0435\u043b\u044f\u043c\u0438 TinyASR, \u043e\u043a\u043e\u043b\u043e 35 \u041c\u0411 \u043d\u0430 \u044f\u0437\u044b\u043a. \u041e\u043f\u0440\u0435\u0434\u0435\u043b\u044f\u0435\u0442, \u043d\u0430 \u043a\u0430\u043a\u043e\u043c \u0438\u0437 \u0432\u0430\u0448\u0438\u0445 \u044f\u0437\u044b\u043a\u043e\u0432 \u0432\u044b \u0433\u043e\u0432\u043e\u0440\u0438\u0442\u0435.",
+        "zh-Hans": "\u8fb9\u8bf4\u8fb9\u8f6c\u5199\u7684\u672c\u5730\u8bed\u97f3\u8bc6\u522b\uff0c\u4f7f\u7528\u5c0f\u5de7\u7684 TinyASR \u6a21\u578b\uff0c\u6bcf\u79cd\u8bed\u8a00\u7ea6 35 MB\u3002\u80fd\u8bc6\u522b\u4f60\u8bf4\u7684\u662f\u54ea\u79cd\u8bed\u8a00\u3002"
+      },
+      "iconSystemName": "waveform.badge.mic",
+      "detailsURL": "https://github.com/dkaraush/tinyasr",
+      "locality": "local",
+      "releases": [
+        {
+          "version": "1.0.0",
+          "minHostVersion": "1.8.0",
+          "sdkCompatibilityVersion": "v1",
+          "size": 1282911,
+          "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-tinyasr-v1.0.0/TinyASRPlugin.zip",
+          "minOSVersion": "14.0",
+          "supportedArchitectures": [
+            "arm64"
+          ]
+        }
+      ]
     }
   ]
 }
