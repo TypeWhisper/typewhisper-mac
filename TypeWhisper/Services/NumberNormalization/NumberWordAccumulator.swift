@@ -20,9 +20,11 @@ struct NumberWordAccumulator {
     /// A part below 100 was added since the last hundred or scale.
     private var hasLowPart = false
     private var lastScale: Int?
+    private var largestScale: Int?
     // Where the number ends if the parts behind the last hundred or scale belong to the next number.
     private var afterHundred: Checkpoint?
     private var afterScale: Checkpoint?
+    private var afterLargestScale: Checkpoint?
     private var pendingBoundary: Boundary?
     private var rolledBack: Checkpoint?
 
@@ -44,7 +46,9 @@ struct NumberWordAccumulator {
         let checkpoint = Checkpoint(value: total + current, nextIndex: index)
         switch pendingBoundary {
         case .hundred: afterHundred = checkpoint
-        case .scale: afterScale = checkpoint
+        case .scale:
+            afterScale = checkpoint
+            if lastScale == largestScale { afterLargestScale = checkpoint }
         case nil: break
         }
         pendingBoundary = nil
@@ -58,6 +62,7 @@ struct NumberWordAccumulator {
             total += value / 1_000 * 1_000
             current = value % 1_000
             lastScale = 1_000
+            largestScale = max(largestScale ?? 0, 1_000)
             pendingBoundary = current == 0 ? .scale : nil
         } else {
             current += value
@@ -92,13 +97,19 @@ struct NumberWordAccumulator {
             rolledBack = afterScale
             return false
         }
-        if let lastScale, scale > lastScale {
+        if let lastScale, let largestScale, scale > lastScale {
+            guard scale > largestScale else {
+                // "cinco mil millones seis mil millones": everything behind the first "millones" is the next number.
+                rolledBack = afterLargestScale
+                return false
+            }
             // "dos mil millones": the larger scale counts everything before it.
             total = (total + current) * scale
         } else {
             total += max(current, 1) * scale
         }
         lastScale = scale
+        largestScale = max(largestScale ?? 0, scale)
         current = 0
         hasLowPart = false
         afterHundred = nil

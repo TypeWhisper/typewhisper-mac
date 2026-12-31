@@ -84,6 +84,8 @@ enum NumberWordContext {
         }
 
         if let next = around.next, englishUnits.contains(next) { return true }
+        // "one am", but not "I for one am" or "which one am I"
+        if around.next == "am" { return around.previous != "for" && around.afterNext != "i" }
         if let previous = around.previous, englishLabels.contains(previous) {
             // "the version one would expect"
             return around.next.map(verbsAfterPronounOne.contains) != true
