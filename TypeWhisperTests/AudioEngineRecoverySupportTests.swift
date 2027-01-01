@@ -5484,6 +5484,7 @@ final class PreparedInputStartFallbackTests: XCTestCase {
     /// Polls, because waiting on a semaphore here would count as a priority inversion.
     private final class Gate: @unchecked Sendable {
         private let isOpen = OSAllocatedUnfairLock(initialState: false)
+        var isOpened: Bool { isOpen.withLock { $0 } }
         func open() { isOpen.withLock { $0 = true } }
         func wait() { while !isOpen.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.005) } }
     }
@@ -5721,35 +5722,73 @@ final class PreparedInputStartFallbackTests: XCTestCase {
         XCTAssertTrue(areTornDown)
     }
 
+    /// The UID is gone while the device is unplugged, and it is the same once it is back.
+    func testInputUnpluggedWhileItFailsIsStillRecognizedAfterReconnecting() async throws {
+        for hangs in [true, false] {
+            controller.deviceUIDs = [Self.deviceID: "display"]
+            let starts = EngineStarts([hangs ? .hang : .success, .success])
+            let service = makeService(starts)
+            let isPrepared = await prepare(service)
+            XCTAssertTrue(isPrepared)
+            controller.deviceUIDs = [:]
+
+            try await service.startRecordingAsync()
+            let didRestart = await waitUntil(timeout: 5) { starts.started.count == 2 }
+            XCTAssertTrue(didRestart)
+            service.testingProcessConvertedSamples([0.1])
+            controller.deviceUIDs = [Self.deviceID: "display"]
+
+            await assertInputIsNotPreparedAgain(service)
+        }
+    }
+
+    private func makeServiceWithSelectedInput(
+        _ factory: FakeAudioInputCaptureFactory,
+        timeouts: AudioInputStartTimeouts = .init(prepared: 0.5, cold: 1, cancellationGrace: 0.05)
+    ) async throws -> (service: AudioRecordingService, prepared: FakeAudioInputCaptureSession) {
+        turnOffMicrophonePrerollForThisTest()
+        let service = AudioRecordingService(
+            inputCaptureFactory: factory,
+            defaultInputController: controller,
+            inputTransportResolver: FakeAudioDeviceTransportResolver(
+                transports: [Self.deviceID: kAudioDeviceTransportTypeUSB]
+            )
+        )
+        service.hasMicrophonePermissionOverride = true
+        service.inputAvailabilityOverride = { _ in true }
+        service.startTimeouts = timeouts
+        service.configureInputSelection(
+            deviceID: Self.deviceID,
+            hasExplicitDeviceSelection: true,
+            usesBluetoothTransport: false
+        )
+        service.prepareRecordingInputIfEligible()
+        await service.testingWaitForScheduledRecordingInputPreparation()
+        return (service, try XCTUnwrap(factory.createdSessions.first))
+    }
+
     func testSelectedInputWhoseStartHangsOrStaysSilentFallsBackToAColdStart() async throws {
         for hangs in [true, false] {
-            turnOffMicrophonePrerollForThisTest()
             let factory = FakeAudioInputCaptureFactory()
-            let service = AudioRecordingService(
-                inputCaptureFactory: factory,
-                defaultInputController: controller,
-                inputTransportResolver: FakeAudioDeviceTransportResolver(
-                    transports: [Self.deviceID: kAudioDeviceTransportTypeUSB]
-                )
-            )
-            service.hasMicrophonePermissionOverride = true
-            service.inputAvailabilityOverride = { _ in true }
-            service.startTimeouts = .init(prepared: 0.5, cold: 1, cancellationGrace: 0.05)
-            service.configureInputSelection(
-                deviceID: Self.deviceID,
-                hasExplicitDeviceSelection: true,
-                usesBluetoothTransport: false
-            )
-            service.prepareRecordingInputIfEligible()
-            await service.testingWaitForScheduledRecordingInputPreparation()
-            let prepared = try XCTUnwrap(factory.createdSessions.first)
+            let (service, prepared) = try await makeServiceWithSelectedInput(factory)
             let gate = Gate()
             if hangs { prepared.startHook = { gate.wait() } }
 
             try await service.startRecordingAsync()
-            let didStartCold = await waitUntil(timeout: 5) { factory.startCalls.count == 1 }
+            // The cold session delivers through its own converter and stream.
+            let didStartCold = await waitUntil(timeout: 5) { factory.createdSessions.count == 2 }
             XCTAssertTrue(didStartCold)
-            service.testingProcessConvertedSamples([0.1])
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: factory.inputFormat, frameCapacity: 9_600))
+            buffer.frameLength = 9_600
+            for channel in 0..<Int(factory.inputFormat.channelCount) {
+                buffer.floatChannelData?[channel].update(repeating: 0.25, count: 9_600)
+            }
+            let deliver = try XCTUnwrap(factory.bufferHandlers.last)
+            let hasAudio = await waitUntil(timeout: 5) {
+                deliver(buffer)
+                return !service.getCurrentBuffer().isEmpty
+            }
+            XCTAssertTrue(hasAudio)
             XCTAssertTrue(service.isRecording)
             XCTAssertEqual(prepared.stopCalls, hangs ? 0 : 1)
             gate.open()
@@ -5762,6 +5801,39 @@ final class PreparedInputStartFallbackTests: XCTestCase {
             await service.testingWaitForScheduledRecordingInputPreparation()
             XCTAssertFalse(service.testingHasPreparedInputOnlyCapture(deviceID: Self.deviceID))
         }
+    }
+
+    func testFailedColdRestartOfAStoppedRecordingLeavesTheNextOneAlone() async throws {
+        let factory = FakeAudioInputCaptureFactory()
+        // The long grace lets the restart fail by itself before it notices the stop.
+        let (service, _) = try await makeServiceWithSelectedInput(
+            factory,
+            timeouts: .init(prepared: 0.5, cold: 30, cancellationGrace: 30)
+        )
+        let isBlocked = Gate()
+        let gate = Gate()
+        addTeardownBlock { gate.open() }
+        factory.startCaptureHook = {
+            isBlocked.open()
+            gate.wait()
+            throw CoreAudioHALInputOperationError(operation: "start", status: 0x3C)
+        }
+        try await service.startRecordingAsync()
+        let isRestarting = await waitUntil(timeout: 5) { isBlocked.isOpened }
+        XCTAssertTrue(isRestarting)
+        _ = await service.stopRecording(policy: .immediate)
+        factory.startCaptureHook = nil
+
+        try await service.startRecordingAsync()
+        service.testingProcessConvertedSamples([0.1, 0.2])
+        gate.open()
+        try await Task.sleep(for: .milliseconds(300))
+
+        XCTAssertTrue(service.isRecording)
+        XCTAssertNil(service.recoveryError)
+        XCTAssertEqual(service.getCurrentBuffer(), [0.1, 0.2])
+        _ = await service.stopRecording(policy: .immediate)
+        XCTAssertEqual(factory.createdSessions.last?.stopCalls, 1)
     }
 }
 
@@ -8230,6 +8302,7 @@ private final class FakeAudioInputCaptureFactory: AudioInputCaptureFactory, @unc
     private var _deviceErrors: [AudioDeviceID: Error] = [:]
     private var _changedInputFormat: AVAudioFormat?
     private var _prepareHook: (() -> Void)?
+    private var _startCaptureHook: (() throws -> Void)?
     private var _inputFormatCalls: [AudioDeviceID] = []
     private var _validateCalls: [ValidateCall] = []
     private var _prepareCalls: [StartCall] = []
@@ -8270,6 +8343,11 @@ private final class FakeAudioInputCaptureFactory: AudioInputCaptureFactory, @unc
     var prepareHook: (() -> Void)? {
         get { lock.withLock { _prepareHook } }
         set { lock.withLock { _prepareHook = newValue } }
+    }
+    /// Runs in `startInputOnlyCapture`, which can block or fail here like a CoreAudio call.
+    var startCaptureHook: (() throws -> Void)? {
+        get { lock.withLock { _startCaptureHook } }
+        set { lock.withLock { _startCaptureHook = newValue } }
     }
     var inputFormatCalls: [AudioDeviceID] { lock.withLock { _inputFormatCalls } }
     var validateCalls: [ValidateCall] { lock.withLock { _validateCalls } }
@@ -8336,6 +8414,7 @@ private final class FakeAudioInputCaptureFactory: AudioInputCaptureFactory, @unc
             return _deviceErrors[deviceID] ?? _startError
         }
         if let error { throw error }
+        try startCaptureHook?()
         let session = FakeAudioInputCaptureSession()
         lock.withLock {
             _createdSessions.append(session)
