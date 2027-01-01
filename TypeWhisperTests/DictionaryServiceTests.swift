@@ -2650,7 +2650,82 @@ final class DictionaryServiceTests: XCTestCase {
         XCTAssertFalse(service.entries.contains { $0.original == "HOAI" })
     }
 
-    private func makeCommercialIndustryPack(id: String, terms: [String]) -> TermPack {
+    /// Access can come from the license or the account. When it ends, an active pack keeps its
+    /// entries and can still be turned off, but gets no updates and cannot be turned on again.
+    @MainActor
+    func testIndustryPacksFollowThePremiumAccountAndKeepTheirEntriesWhenAccessEnds() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        let suite = "IndustryPackPremiumAccount-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            TestSupport.remove(appSupportDirectory)
+        }
+        let service = DictionaryService(appSupportDirectory: appSupportDirectory)
+        let license = LicenseService(defaults: defaults, keychainServiceName: suite)
+        let account = PremiumAccountService(
+            defaults: defaults, keychainService: suite, isSignedInOverride: false, automaticallyRefresh: false
+        )
+        let registry = TermPackRegistryService()
+        let pack = makeCommercialIndustryPack(id: "real-estate", terms: ["Grundbuch"])
+        registry.communityPacks = [pack]
+        func makeViewModel() -> DictionaryViewModel {
+            DictionaryViewModel(
+                dictionaryService: service,
+                licenseService: license,
+                premiumAccountService: account,
+                termPackRegistryService: registry
+            )
+        }
+        func waitUntil(_ condition: () -> Bool) async throws {
+            for _ in 0..<200 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
+        }
+        let viewModel = makeViewModel()
+        viewModel.applyIndustryPreset(.realEstate)
+        XCTAssertFalse(viewModel.isPackActivated(pack), "Neither license nor account")
+
+        // Signing in turns on the pack of the selected industry.
+        account.prepareScreenshotFixture(hasPremiumAccess: true)
+        try await waitUntil { viewModel.isPackActivated(pack) }
+        XCTAssertTrue(viewModel.isPackActivated(pack))
+        XCTAssertEqual(service.entries.map(\.original), ["Grundbuch"])
+        let entry = try XCTUnwrap(service.entries.first)
+        service.updateEntry(
+            entry, original: entry.original, replacement: nil, caseSensitive: entry.caseSensitive, ctcMinSimilarity: 0.6
+        )
+
+        // A license alongside it changes nothing, and neither does losing only one of the two.
+        license.licenseStatus = .active
+        account.prepareScreenshotFixture(hasPremiumAccess: false)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertTrue(viewModel.canUsePack(pack))
+        XCTAssertTrue(viewModel.isPackActivated(pack))
+
+        license.licenseStatus = .expired
+        try await Task.sleep(for: .milliseconds(50))
+        let relaunched = makeViewModel()
+        for model in [viewModel, relaunched] {
+            XCTAssertFalse(model.canUsePack(pack))
+            XCTAssertTrue(model.isPackActivated(pack))
+            XCTAssertTrue(model.visibleCommunityPacks.contains { $0.id == pack.id })
+        }
+        XCTAssertEqual(service.entries.map(\.id), [entry.id])
+        XCTAssertEqual(service.entries.first?.ctcMinSimilarity, 0.6)
+
+        let update = makeCommercialIndustryPack(id: "real-estate", terms: ["Grundbuch", "Exposé"], version: "2.0.0")
+        XCTAssertFalse(relaunched.hasUpdate(for: update))
+        relaunched.updatePack(update)
+        XCTAssertEqual(service.entries.map(\.original), ["Grundbuch"])
+
+        relaunched.togglePack(pack)
+        XCTAssertFalse(relaunched.isPackActivated(pack))
+        XCTAssertFalse(relaunched.visibleCommunityPacks.contains { $0.id == pack.id })
+        relaunched.togglePack(pack)
+        XCTAssertFalse(relaunched.isPackActivated(pack))
+        XCTAssertNotNil(relaunched.error)
+    }
+
+    private func makeCommercialIndustryPack(id: String, terms: [String], version: String = "1.0.0") -> TermPack {
         TermPack(
             id: id,
             name: id,
@@ -2658,7 +2733,7 @@ final class DictionaryServiceTests: XCTestCase {
             icon: "shippingbox",
             terms: terms,
             corrections: [],
-            version: "1.0.0",
+            version: version,
             author: "Tests",
             localizedNames: nil,
             localizedDescriptions: nil,

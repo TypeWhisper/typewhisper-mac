@@ -5,6 +5,7 @@ struct HomeSettingsView: View {
     @ObservedObject private var viewModel = HomeViewModel.shared
     @ObservedObject private var dictation = DictationViewModel.shared
     @ObservedObject private var license = LicenseService.shared
+    @ObservedObject private var premiumAccount = ServiceContainer.shared.premiumAccountService
     @ObservedObject private var statistics = StatisticsViewModel.shared
     @ObservedObject private var managedPolicyService = ServiceContainer.shared.managedPolicyService
     @AppStorage(UserDefaultsKeys.workUsagePromptDismissed) private var workUsagePromptDismissed = false
@@ -32,7 +33,8 @@ struct HomeSettingsView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: SettingsLayoutMetrics.sectionSpacing) {
-                    if license.shouldShowWorkUsagePrompt && !workUsagePromptDismissed
+                    if license.shouldShowWorkUsagePrompt(hasPremiumEntitlement: premiumAccount.hasPremiumEntitlement)
+                        && !workUsagePromptDismissed
                         && !ManagedPromptPolicy.suppressesOptionalPrompts(managedPolicyService.current) {
                         workUsageCard
                     }

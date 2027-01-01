@@ -2356,6 +2356,50 @@ final class FileTranscriptionViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.automaticFallbackConfiguration(excluding: "primary", task: .transcribe))
     }
 
+    /// The fallback and its race start with a license, Supporter status or an active Premium
+    /// account. Signing out stops them and keeps the settings.
+    func testAutomaticFallbackAcceptsAnActivePremiumAccount() throws {
+        let engine = UnloadedFallbackMockPlugin()
+        engine.downloadedModelIds = ["large"]
+        setupPluginManager()
+        PluginManager.shared.loadedPlugins.append(
+            loadedPlugin(for: engine, appSupportDirectory: makeTemporaryDirectory())
+        )
+        let defaults = try makeDefaults()
+        let license = LicenseService(defaults: defaults)
+        let account = PremiumAccountService(
+            defaults: defaults,
+            keychainService: "FallbackPremiumAccount-\(UUID().uuidString)",
+            isSignedInOverride: false,
+            automaticallyRefresh: false
+        )
+        let viewModel = makeRecoveryViewModel(
+            defaults: defaults, licenseService: license, premiumAccountService: account
+        )
+        viewModel.selectedEngine = engine.providerId
+        viewModel.selectedModel = "large"
+        viewModel.automaticFallbackEnabled = true
+        viewModel.hedgeEnabled = true
+        func isAvailable() -> Bool {
+            let configuration = viewModel.automaticFallbackConfiguration(excluding: "primary", task: .transcribe)
+            XCTAssertEqual(viewModel.automaticFallbackUnavailableMessage == nil, configuration != nil)
+            return configuration != nil
+        }
+
+        XCTAssertFalse(isAvailable(), "Neither license nor account")
+        account.prepareScreenshotFixture(hasPremiumAccess: true)
+        XCTAssertTrue(isAvailable(), "Account only")
+        license.licenseStatus = .active
+        XCTAssertTrue(isAvailable(), "Both")
+        account.prepareScreenshotFixture(hasPremiumAccess: false)
+        XCTAssertTrue(isAvailable(), "License only")
+        license.licenseStatus = .expired
+        XCTAssertFalse(isAvailable(), "Access ended")
+        XCTAssertTrue(viewModel.automaticFallbackEnabled)
+        XCTAssertTrue(viewModel.hedgeEnabled)
+        XCTAssertEqual(viewModel.selectedEngine, engine.providerId)
+    }
+
     /// #2324: Transcribe stayed disabled for a kept recording while the model was unloaded.
     func testRecoveryCanTranscribeWithAnUnloadedDownloadedModel() throws {
         let engine = UnloadedFallbackMockPlugin()
@@ -2505,7 +2549,8 @@ final class FileTranscriptionViewModelTests: XCTestCase {
 
     private func makeRecoveryViewModel(
         defaults: UserDefaults,
-        licenseService: LicenseService
+        licenseService: LicenseService,
+        premiumAccountService: PremiumAccountService? = nil
     ) -> DictationRecoveryViewModel {
         let directory = makeTemporaryDirectory()
         let audioRecordingService = AudioRecordingService(
@@ -2517,6 +2562,7 @@ final class FileTranscriptionViewModelTests: XCTestCase {
             historyService: HistoryService(appSupportDirectory: makeTemporaryDirectory()),
             audioFileService: AudioFileService(),
             licenseService: licenseService,
+            premiumAccountService: premiumAccountService,
             defaults: defaults
         )
     }

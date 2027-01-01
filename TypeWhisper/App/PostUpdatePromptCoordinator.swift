@@ -82,6 +82,7 @@ final class PostUpdatePromptCoordinator {
 
     private let defaults: UserDefaults
     private let licenseService: LicenseService
+    private let premiumAccountService: PremiumAccountService
     private let currentReleaseFingerprint: String
     private let logger = Logger(subsystem: AppConstants.loggerSubsystem, category: "PostUpdatePromptCoordinator")
 
@@ -90,10 +91,12 @@ final class PostUpdatePromptCoordinator {
     init(
         defaults: UserDefaults = .standard,
         licenseService: LicenseService = LicenseService.shared,
+        premiumAccountService: PremiumAccountService = ServiceContainer.shared.premiumAccountService,
         currentReleaseFingerprint: String = AppConstants.currentReleaseFingerprint
     ) {
         self.defaults = defaults
         self.licenseService = licenseService
+        self.premiumAccountService = premiumAccountService
         self.currentReleaseFingerprint = currentReleaseFingerprint
 
         bootstrapCurrentReleaseIfNeeded()
@@ -155,7 +158,9 @@ final class PostUpdatePromptCoordinator {
     }
 
     private var hasActiveEntitlement: Bool {
-        licenseService.licenseStatus == .active || licenseService.supporterStatus == .active
+        licenseService.licenseStatus == .active
+            || licenseService.supporterStatus == .active
+            || premiumAccountService.hasPremiumEntitlement
     }
 
     private var lastSeenReleaseFingerprint: String? {
