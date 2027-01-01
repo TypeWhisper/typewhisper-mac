@@ -582,24 +582,77 @@ final class OpenAIVectorMemoryPluginTests: XCTestCase {
         XCTAssertTrue(server.upload(1).contains(saved[9].content))
     }
 
-    func testAFailedReplacementStillDeletesTheOldFile() async throws {
+    func testAFailedReplacementKeepsTheOldFile() async throws {
         for (path, status) in [("/v1/files", 0), ("/v1/vector_stores/vs_1/files", 429)] {
             server.reset()
             let host = try PluginTestHostServices(secrets: ["api-key": "test-key"])
             let plugin = activePlugin(host)
             let saved = memories(10)
             try await plugin.store(saved)
-            server.forgetRequests()
             server.statuses = [path: status]
 
-            try await plugin.delete([saved[0].id])
-            XCTAssertTrue(server.requests.contains("DELETE /v1/files/file_1"))
+            await assertIncomplete { try await plugin.delete([saved[0].id]) }
+            let isPending = await plugin.hasUnconfirmedDeletions()
+            XCTAssertTrue(isPending, path)
+            XCTAssertFalse(server.requests.contains("DELETE /v1/files/file_1"), path)
 
+            // The next upload replaces the file as well.
             server.statuses = [:]
             try await plugin.store(memories(1, "next"))
             XCTAssertTrue(server.uploads.last?.contains(saved[9].content) == true, path)
             XCTAssertFalse(server.uploads.last?.contains(saved[0].content) == true, path)
+            let isStillPending = await plugin.hasUnconfirmedDeletions()
+            XCTAssertFalse(isStillPending, path)
+            XCTAssertEqual(server.requests.last, "DELETE /v1/files/file_1", path)
         }
+    }
+
+    /// Without a key nothing can replace the file, so it stays, also after a restart.
+    func testAMemoryDeletedWithoutAKeyIsReplacedWithTryAgain() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "test-key"])
+        var plugin = activePlugin(host)
+        let saved = memories(10)
+        let others = memories(10, "other")
+        try await plugin.store(saved)
+        try await plugin.store(others)
+        server.forgetRequests()
+        plugin.setApiKey("")
+        await assertIncomplete { try await plugin.delete([saved[0].id]) }
+
+        plugin = activePlugin(host)
+        plugin.setApiKey("test-key")
+        try await plugin.delete(others.map(\.id))
+        XCTAssertEqual(server.requests, ["DELETE /v1/files/file_2"], "file_1 has no replacement yet")
+        var isPending = await plugin.hasUnconfirmedDeletions()
+        XCTAssertTrue(isPending)
+
+        server.forgetRequests()
+        await plugin.retryDeletions()
+        XCTAssertEqual(server.requests, [
+            "POST /v1/files", "POST /v1/vector_stores/vs_1/files", "DELETE /v1/files/file_1",
+        ])
+        XCTAssertTrue(server.upload(2).contains(saved[9].content))
+        XCTAssertFalse(server.upload(2).contains(saved[0].content))
+        isPending = await plugin.hasUnconfirmedDeletions()
+        XCTAssertFalse(isPending)
+    }
+
+    /// The text of a deleted memory must not stay in the old file unnoticed.
+    func testMemoriesDeletedFromAFileThatWaitsForItsReplacement() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "test-key"])
+        let plugin = activePlugin(host)
+        let saved = memories(10)
+        try await plugin.store(saved)
+        server.forgetRequests()
+        plugin.setApiKey("")
+        await assertIncomplete { try await plugin.delete([saved[0].id]) }
+        await assertIncomplete { try await plugin.delete([saved[1].id]) }
+
+        plugin.setApiKey("test-key")
+        try await plugin.delete(saved.map(\.id))
+        XCTAssertEqual(server.requests, ["DELETE /v1/files/file_1"], "nothing is left to upload")
+        let isPending = await plugin.hasUnconfirmedDeletions()
+        XCTAssertFalse(isPending)
     }
 
     func testAReplacementCountsOnlyAfterItWasProcessed() async throws {
@@ -613,15 +666,23 @@ final class OpenAIVectorMemoryPluginTests: XCTestCase {
             server.forgetRequests()
             server.processing = ["in_progress", "in_progress", result]
 
-            try await plugin.delete([saved[0].id])
+            if result == "completed" {
+                try await plugin.delete([saved[0].id])
+            } else {
+                await assertIncomplete { try await plugin.delete([saved[0].id]) }
+            }
 
             let poll = "GET /v1/vector_stores/vs_1/files/file_2"
             XCTAssertEqual(Array(server.requests.prefix(5)), [
-                "POST /v1/files", "POST /v1/vector_stores/vs_1/files", poll, poll, "DELETE /v1/files/file_1",
+                "POST /v1/files", "POST /v1/vector_stores/vs_1/files", poll, poll,
+                "DELETE /v1/files/\(result == "completed" ? "file_1" : "file_2")",
             ], result)
             try await plugin.store(memories(1, "next"))
             let isSentAgain = server.uploads.last?.contains("next-0;") == true
             XCTAssertEqual(isSentAgain, result != "completed", result)
+            // The round that deletes file_1 must not reach into the next pass.
+            let isPending = await plugin.hasUnconfirmedDeletions()
+            XCTAssertFalse(isPending, result)
         }
     }
 

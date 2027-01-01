@@ -69,7 +69,6 @@ enum PremiumFeatureID: String, CaseIterable, Identifiable, Sendable {
 enum PremiumFeatureRequirement: Equatable, Sendable {
     case available
     case commercialOrPremiumAccount
-    case commercialLicense
     case premiumAccount
     case linkCommercialLicense
     case signIn
@@ -149,7 +148,7 @@ struct PremiumFeatureAccessSnapshot: Equatable, Sendable {
         case .calendarMeeting:
             return hasAnyPremiumAccess ? .available : .commercialOrPremiumAccount
         case .correctionLearning:
-            return hasCommercialLicense ? .available : .commercialLicense
+            return hasAnyPremiumAccess ? .available : .commercialOrPremiumAccount
         case .cloudSync:
             guard hasPremiumEntitlement else {
                 return hasCommercialLicense && isSignedIn
@@ -757,8 +756,6 @@ struct PremiumActiveFeatureOverview: View {
             String(localized: "premium.hub.status.on")
         case .commercialOrPremiumAccount:
             String(localized: "premium.hub.status.premiumRequired")
-        case .commercialLicense:
-            String(localized: "premium.hub.status.commercialRequired")
         case .premiumAccount:
             String(localized: "premium.hub.status.accountRequired")
         case .linkCommercialLicense:

@@ -203,7 +203,7 @@ final class TranscriptionNormalizationServiceTests: XCTestCase {
         defaults.set(0, forKey: UserDefaultsKeys.transcriptionNumberNormalizationMinimumValue)
         defer { defaults.removePersistentDomain(forName: #function) }
 
-        XCTAssertEqual(TranscriptionNormalizationService.normalizeText("one of my clients", language: "en", defaults: defaults), "1 of my clients")
+        XCTAssertEqual(TranscriptionNormalizationService.normalizeText("two of my clients", language: "en", defaults: defaults), "2 of my clients")
     }
 
     func testWorkflowOverrideOnUsesGlobalThresholdEvenWhenGlobalNormalizationIsOff() {

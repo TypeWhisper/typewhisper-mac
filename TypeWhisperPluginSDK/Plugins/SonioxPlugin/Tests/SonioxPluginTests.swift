@@ -1587,30 +1587,15 @@ final class SonioxPluginTests: XCTestCase {
         let server = try LocalWebSocketServer { text, server in
             if text.contains("\"model\"") {
                 server.sendText(#"{"tokens":[{"text":"First phrase","is_final":true},{"text":"<end>","is_final":true}]}"#)
-                DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) {
-                    server.sendText(#"{"tokens":[{"text":" after pause","is_final":true}]}"#)
-                }
             } else if text.contains("finalize") {
+                // Like Soniox, sends the remaining text before `<fin>`, which ends the session.
+                server.sendText(#"{"tokens":[{"text":" after pause","is_final":true}]}"#)
                 server.sendText(#"{"tokens":[{"text":"<fin>","is_final":true}]}"#)
             }
         }
         defer { server.stop() }
-        let port = try await server.start()
 
-        let session = try await SonioxLiveTranscriptionSession.connect(
-            apiKey: "test-key",
-            region: .unitedStates,
-            modelId: "stt-rt-v5",
-            languageSelection: PluginLanguageSelection(requestedLanguage: "en"),
-            translate: false,
-            prompt: nil,
-            onProgress: { _ in true },
-            webSocketURLOverride: URL(string: "ws://127.0.0.1:\(port)")!
-        )
-
-        try await session.appendAudio(samples: Array(repeating: 0, count: 3_200))
-        try await Task.sleep(for: .milliseconds(150))
-        let result = try await session.finish()
+        let (result, _) = try await finishLiveSession(on: server, translate: false)
 
         XCTAssertEqual(result.text, "First phrase after pause")
     }
