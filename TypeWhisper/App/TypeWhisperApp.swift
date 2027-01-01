@@ -792,15 +792,100 @@ final class ActivationSourceTracker {
     }
 }
 
+/// Gives the front position back to the previous app before TypeWhisper comes forward with a window.
+///
+/// Opening the running app from Finder or Spotlight activates it while it is still a background
+/// app. macOS then keeps it at the end of the Command-Tab list, even after the switch to a regular
+/// app, because activating an app that is already in front changes nothing (#2382).
+@MainActor
+final class ForegroundHandoff {
+    private let notificationCenter: NotificationCenter
+    private let timeout: TimeInterval
+    private var pending: [() -> Void] = []
+    private var resignObserver: NSObjectProtocol?
+    private var timeoutTask: Task<Void, Never>?
+
+    init(notificationCenter: NotificationCenter = .default, timeout: TimeInterval = 0.25) {
+        self.notificationCenter = notificationCenter
+        self.timeout = timeout
+    }
+
+    static func isNeeded(isActive: Bool, activationPolicy: NSApplication.ActivationPolicy) -> Bool {
+        isActive && activationPolicy != .regular
+    }
+
+    /// Runs `completion` right away unless a handoff is needed or already under way. Otherwise it
+    /// runs once TypeWhisper is no longer active, or after the timeout.
+    func perform(ifNeeded isNeeded: Bool, handOver: () -> Bool, completion: @escaping () -> Void) {
+        guard pending.isEmpty else {
+            pending.append(completion)
+            return
+        }
+        guard isNeeded else {
+            completion()
+            return
+        }
+
+        pending.append(completion)
+        resignObserver = notificationCenter.addObserver(
+            forName: NSApplication.didResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.finish() }
+        }
+        guard handOver() else {
+            finish()
+            return
+        }
+        timeoutTask = Task { [weak self, timeout] in
+            try? await Task.sleep(for: .seconds(timeout))
+            guard !Task.isCancelled else { return }
+            self?.finish()
+        }
+    }
+
+    private func finish() {
+        if let resignObserver {
+            notificationCenter.removeObserver(resignObserver)
+        }
+        resignObserver = nil
+        timeoutTask?.cancel()
+        timeoutTask = nil
+        let completions = pending
+        pending = []
+        completions.forEach { $0() }
+    }
+}
+
 @MainActor
 final class ManagedAppWindowOpener {
     static let shared = ManagedAppWindowOpener()
 
     var openWindow: OpenWindowAction?
+    private let foregroundHandoff = ForegroundHandoff()
 
     func open(id: String) {
         WhatsNewCoordinator.shared?.handleWindowRequest()
-        open(id: id, remainingAttempts: 10)
+        let needsHandoff = ForegroundHandoff.isNeeded(
+            isActive: NSApp.isActive,
+            activationPolicy: NSApp.activationPolicy()
+        )
+        NSApp.setActivationPolicy(.regular)
+        foregroundHandoff.perform(ifNeeded: needsHandoff, handOver: handOverToMenuBarOwner) {
+            self.open(id: id, remainingAttempts: 10)
+        }
+    }
+
+    /// The menu bar still belongs to the app the user came from, so it is already visible.
+    private func handOverToMenuBarOwner() -> Bool {
+        guard let owner = NSWorkspace.shared.menuBarOwningApplication,
+              owner.processIdentifier != NSRunningApplication.current.processIdentifier,
+              !owner.isTerminated else {
+            return false
+        }
+        NSApp.yieldActivation(to: owner)
+        return owner.activate(from: .current)
     }
 
     private func open(id: String, remainingAttempts: Int) {
@@ -1323,7 +1408,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LaunchSignposts.signposter.withIntervalSignpost("Launch.initialWindow") {
             switch presentation {
             case .setup:
-                NSApp.setActivationPolicy(.regular)
                 openSetupWindow()
             case .whatsNew:
                 showWhatsNew(coordinator: whatsNew)
