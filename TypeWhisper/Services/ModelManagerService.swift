@@ -3209,9 +3209,8 @@ final class ModelManagerService: ObservableObject {
                     ? .configured
                     : .failed(Self.mismatchedRestoreMessage(selectedModelId: selectedModelId))
             }
-            guard let activity = pluginSettingsActivity(plugin) else {
-                return .timedOut(activity: latestActivity)
-            }
+            // The load may have finished since the check above, so the check below decides.
+            guard let activity = pluginSettingsActivity(plugin) else { break }
             latestActivity = activity
             if activity.isError {
                 return .failed(activity.message)

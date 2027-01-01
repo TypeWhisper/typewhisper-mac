@@ -48,6 +48,32 @@ final class ModelManagerRestoreAfterAutoUnloadTests: XCTestCase {
         XCTAssertEqual(plugin.restoreCount, 1)
     }
 
+    func testTranscribeAcceptsARestoreThatFinishesWhileItsActivityIsRead() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+
+        let plugin = FinishesDuringActivityReadMockPlugin(
+            configured: false,
+            restoreResult: .succeedAfter(.milliseconds(0)),
+            publishesActivitySynchronously: true
+        )
+        let modelManager = installPlugin(plugin, appSupportDirectory: appSupportDirectory)
+        modelManager.setPluginRestoreWaitConfigurationForTesting(
+            initialAttempts: 2,
+            busyAttempts: 200,
+            pollInterval: .milliseconds(1)
+        )
+
+        let result = try await modelManager.transcribe(
+            audioSamples: [Float](repeating: 0, count: 1_600),
+            language: nil,
+            task: .transcribe
+        )
+
+        XCTAssertEqual(result.text, "restored-transcript")
+        XCTAssertEqual(plugin.activityReads, 5, "the load must finish after the base wait window")
+    }
+
     func testTranscribeThrowsModelNotLoadedWhenRestoreStaysSilentPastBaseWindow() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
         defer { TestSupport.remove(appSupportDirectory) }
@@ -755,6 +781,25 @@ private final class UninterruptibleLoadMockPlugin: RestoreAfterUnloadMockPlugin,
     ) async throws -> PluginTranscriptionResult {
         transcribedModelId = modelId
         return try await super.transcribe(audio: audio, language: language, translate: translate, prompt: prompt)
+    }
+}
+
+/// Its load finishes after the host has asked whether the model is loaded and before it asks for
+/// the activity, on the fifth read of the activity.
+private final class FinishesDuringActivityReadMockPlugin: RestoreAfterUnloadMockPlugin, @unchecked Sendable {
+    private(set) var activityReads = 0
+
+    override func triggerRestoreModel() {
+        setModelSwitchInFlight(true)
+    }
+
+    override var currentSettingsActivity: PluginSettingsActivity? {
+        activityReads += 1
+        if activityReads == 5 {
+            setConfigured(true)
+            setModelSwitchInFlight(false)
+        }
+        return super.currentSettingsActivity
     }
 }
 
