@@ -754,13 +754,19 @@ enum NumberWordNormalizer {
             guard let firstValue = first.magnitude, let numberValue = number.magnitude else { return false }
             // "fifty" cannot end a range that starts with "one hundred", so any number behind a later "and" does. "One
             // thousand" can, and "between one hundred and one thousand people came and two left" has no other end.
-            // A smaller number ends the range if it counts the same: "between one hundred and fifty thousand dollars and
-            // twenty thousand dollars".
+            // A smaller number ends the range if it counts the same: "between one hundred and fifty thousand dollars a
+            // year and twenty thousand dollars". "One thousand people applied and twenty people were accepted" goes on
+            // with a new clause.
             let canEndRange = numberBehind(first.consumedWords).map { $0.value > firstValue } == true
             let noun = number.consumedWords < words.count ? words[number.consumedWords] : nil
+            func continuesNoun(_ and: Int) -> Bool {
+                let behindNoun = number.consumedWords + 1
+                return and == behindNoun || ["a", "an", "per", "each", "every"].contains(words[behindNoun])
+            }
             return words.indices.dropFirst(number.consumedWords).contains { index in
                 guard words[index] == "and", let last = numberBehind(index) else { return false }
-                return !canEndRange || last.value > numberValue || noun != nil && last.noun == noun
+                return !canEndRange || last.value > numberValue
+                    || noun != nil && last.noun == noun && continuesNoun(index)
             }
         }
 

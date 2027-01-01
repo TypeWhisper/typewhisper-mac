@@ -468,5 +468,7 @@
   {"languages": ["de"], "text": "um acht Uhr fünf und zwanzig", "expected": "um 8:25 Uhr"},
   {"languages": ["de"], "text": "um acht Uhr fünf und zwanzig Gäste", "expected": "um 8 Uhr 25 Gäste", "expectedFromTen": "um acht Uhr 25 Gäste"},
   {"languages": ["de"], "text": "Code tausend zwei drei vier 555", "expected": "Code 1002 3 4 555"},
-  {"languages": ["de"], "text": "um zwölf Uhr fünf\nund zwanzig Gäste", "expected": "um 12:05 Uhr\nund 20 Gäste"}
+  {"languages": ["de"], "text": "um zwölf Uhr fünf\nund zwanzig Gäste", "expected": "um 12:05 Uhr\nund 20 Gäste"},
+  {"languages": ["en"], "text": "between one hundred and fifty thousand dollars a year and twenty thousand dollars", "expected": "between 150000 dollars a year and 20000 dollars"},
+  {"languages": ["en"], "text": "between one hundred and one thousand people applied and twenty people were accepted", "expected": "between 100 and 1000 people applied and 20 people were accepted"}
 ]
