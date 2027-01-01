@@ -28,6 +28,9 @@ final class SpeakerVoiceProfileService: ObservableObject {
     /// Removes the voices of deleted recordings right away. Without it they go
     /// with the next `removeEmbeddingsOfDeletedRecordings()`.
     var historyChanges: AnyCancellable?
+    /// The results that are not saved in History, whose names follow a renamed or
+    /// deleted profile too. Their voices are never kept and teach no profile.
+    var unsavedResults: @MainActor () -> HistoryService? = { nil }
 
     init(
         store: VoiceProfileStore,
@@ -119,25 +122,56 @@ final class SpeakerVoiceProfileService: ObservableObject {
               let record = historyService.record(withID: recordID),
               let transcript = record.speakerTranscript,
               store.hasCurrentEmbeddings(recordID: recordID, transcript: transcript) else { return }
+        suggestNames(
+            for: record,
+            of: historyService,
+            transcript: transcript,
+            embeddings: store.embeddings(forRecordID: recordID, revision: transcript.revision),
+            model: store.embeddingModel(forRecordID: recordID, revision: transcript.revision)
+        )
+    }
+
+    /// Suggests the names of recognized voice profiles in a result that is not saved in
+    /// History. The voices are only compared, not stored, so no profile can be made from
+    /// or improved with them later.
+    func suggestNames(
+        inUnsavedRecordID recordID: UUID,
+        of unsavedResults: HistoryService,
+        embeddings: [String: [Float]],
+        model: String
+    ) {
+        guard premiumAccess(),
+              let record = unsavedResults.record(withID: recordID),
+              let transcript = record.speakerTranscript else { return }
+        suggestNames(for: record, of: unsavedResults, transcript: transcript, embeddings: embeddings, model: model)
+    }
+
+    private func suggestNames(
+        for record: TranscriptionRecord,
+        of history: HistoryService,
+        transcript: SpeakerTranscript,
+        embeddings: [String: [Float]],
+        model: String?
+    ) {
         let names = record.speakerNames
-        let embeddings = store.embeddings(forRecordID: recordID, revision: transcript.revision)
-            .filter { names?.displayName(for: $0.key) == nil }
+        let speakerIDs = Set(transcript.speakerIDs)
+        let embeddings = embeddings.filter { speakerIDs.contains($0.key) && names?.displayName(for: $0.key) == nil }
         let usedProfiles = Set(transcript.speakerIDs.compactMap { names?.profileID(for: $0) })
         let matches = VoiceProfileMatching.matches(
             speakers: embeddings,
-            embeddingModel: store.embeddingModel(forRecordID: recordID, revision: transcript.revision),
+            embeddingModel: model,
             speakingTime: transcript.speakingTime(of:),
             profiles: store.profiles.filter { !usedProfiles.contains($0.id) },
             rejected: { names?.rejectedProfileIDs(for: $0) ?? [] }
         )
         for (speakerID, match) in matches {
             guard let profile = store.profile(withID: match.profileID) else { continue }
-            historyService.setSpeakerName(
+            history.setSpeakerName(
                 profile.name,
                 for: speakerID,
                 profileID: profile.id,
                 isSuggestion: true,
-                inRecordID: recordID
+                inRecordID: record.id
             )
         }
     }
@@ -452,16 +486,19 @@ final class SpeakerVoiceProfileService: ObservableObject {
         store.rename(profileID: profileID, to: name)
         guard let renamed = store.profile(withID: profileID)?.name else { return }
         historyService.renameSpeakers(linkedTo: profileID, to: renamed)
+        unsavedResults()?.renameSpeakers(linkedTo: profileID, to: renamed)
     }
 
     /// Removes the voice; names already given in recordings stay.
     func deleteProfile(_ profileID: UUID) {
         store.delete(profileID: profileID)
         // Names the profile only suggested are guesses without it; confirmed names stay.
-        for record in historyService.recordsWithSpeakerNames() {
-            for entry in record.speakerNames?.entries ?? []
-            where entry.profileID == profileID && entry.isSuggestion == true {
-                historyService.setSpeakerName("", for: entry.speakerID, inRecordID: record.id)
+        for history in [historyService, unsavedResults()].compactMap({ $0 }) {
+            for record in history.recordsWithSpeakerNames() {
+                for entry in record.speakerNames?.entries ?? []
+                where entry.profileID == profileID && entry.isSuggestion == true {
+                    history.setSpeakerName("", for: entry.speakerID, inRecordID: record.id)
+                }
             }
         }
     }

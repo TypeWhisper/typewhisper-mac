@@ -37,6 +37,15 @@ final class SettingsNavigationCoordinator: ObservableObject {
     @Published var historyPart: HistorySettingsPart = .history
     @Published var dictionaryPart: DictionarySettingsPart = .dictionary
 
+    /// Changes when the Speakers page has to show its unsaved results, also when the page is
+    /// already open on another tab or on a single result.
+    @Published private(set) var unsavedSpeakerResultsRequest: UUID?
+
+    func showUnsavedSpeakerResults() {
+        unsavedSpeakerResultsRequest = UUID()
+        navigate(to: .speakers)
+    }
+
     /// Opens the Settings page where a Premium feature lives.
     func navigate(to destination: PremiumSettingsDestination) {
         switch destination {

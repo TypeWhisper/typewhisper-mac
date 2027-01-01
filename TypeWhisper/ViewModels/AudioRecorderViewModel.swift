@@ -2326,7 +2326,8 @@ final class AudioRecorderViewModel: ObservableObject {
             : detectSpeakers
     }
 
-    /// Returns the History record's ID, or nil when no speaker record was wanted or saved.
+    /// Returns the ID of the speaker record, which is only kept in memory while History is
+    /// turned off, or nil when none was wanted or made.
     private func addSpeakerRecordIfWanted(
         _ result: TranscriptionResult,
         request: FinalTranscriptionRequest,
@@ -2341,7 +2342,8 @@ final class AudioRecorderViewModel: ObservableObject {
             modelUsed: request.modelOverrideId,
             ownSpeech: request.ownSpeech,
             othersSpeech: request.othersSpeech,
-            recorderRecordingID: recordingID
+            recorderRecordingID: recordingID,
+            sourceURL: request.outputURL
         ))
     }
 
@@ -2366,7 +2368,7 @@ final class AudioRecorderViewModel: ObservableObject {
     }
 
     private var savesHistory: Bool {
-        defaults.object(forKey: UserDefaultsKeys.historyEnabled) as? Bool ?? true
+        HistorySavingPolicy.savesNewRecords(defaults: defaults)
     }
 
     /// Recordings transcribed before the Recorder saved to History get their record

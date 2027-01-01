@@ -29,13 +29,21 @@ struct SpeakersView: View {
     @ObservedObject private var premiumAccount = ServiceContainer.shared.premiumAccountService
     @ObservedObject private var recorder = AudioRecorderViewModel.shared
     @ObservedObject private var watchFolders = ServiceContainer.shared.watchFolderViewModel
+    @ObservedObject private var settingsNavigation = SettingsNavigationCoordinator.shared
     @ObservedObject private var voiceStore = ServiceContainer.shared.speakerVoiceProfileService.store
     @AppStorage(UserDefaultsKeys.calendarMeetingDetectSpeakers) private var detectsInCalendarMeetings = true
+    // Only shows the page again when the switch changes; `HistorySavingPolicy` decides.
+    @AppStorage(UserDefaultsKeys.historyEnabled) private var historyEnabled = true
 
     @State private var section: Section = .recordings
     @State private var isDragTargeted = false
     @State private var showFilePicker = false
     @State private var deletedProfile: VoiceProfile?
+    /// The unsaved result shown instead of the page.
+    @State private var openedResultID: UUID?
+    /// An unsaved result to remove that was not exported.
+    @State private var removedItem: SpeakerRecordingItem?
+    @State private var exportFailureMessage: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let shownRecordings = 30
@@ -48,6 +56,60 @@ struct SpeakersView: View {
     }
 
     var body: some View {
+        Group {
+            if let openedResultID, let store = coordinator.unsavedResults,
+               let record = store.record(withID: openedResultID) {
+                UnsavedSpeakerResultView(
+                    record: record,
+                    store: store,
+                    savedHistory: historyService,
+                    coordinator: coordinator,
+                    nameSuggestionSources: ServiceContainer.shared.moduleRegistry.contributions.speakerNameSuggestions,
+                    onBack: { self.openedResultID = nil }
+                )
+                .id(openedResultID)
+            } else {
+                page
+            }
+        }
+        .frame(minWidth: 500, minHeight: 400)
+        .onChange(of: settingsNavigation.unsavedSpeakerResultsRequest) {
+            openedResultID = nil
+            section = .recordings
+        }
+        .onDrop(of: [.fileURL], isTargeted: $isDragTargeted) { providers in
+            guard hasAccess else { return false }
+            return handleDrop(providers)
+        }
+        .fileImporter(
+            isPresented: $showFilePicker,
+            allowedContentTypes: FileTranscriptionViewModel.allowedContentTypes,
+            allowsMultipleSelection: true
+        ) { result in
+            if case .success(let urls) = result {
+                add(urls)
+            }
+        }
+        .onChange(of: viewModel.batchState) { _, state in
+            switch state {
+            case .cancelled:
+                // Cancelling stops one file; the rest of the queue carries on.
+                for item in viewModel.files where item.state == .cancelled {
+                    viewModel.removeFile(item)
+                }
+                startPending()
+            case .done:
+                startPending()
+            default:
+                break
+            }
+        }
+        .onChange(of: viewModel.engineChoice) { _, _ in
+            startPending()
+        }
+    }
+
+    private var page: some View {
         VStack(spacing: 0) {
             SettingsPageHeader(
                 String(localized: "speakers.page.title"),
@@ -83,36 +145,25 @@ struct SpeakersView: View {
                 .padding(SettingsLayoutMetrics.pagePadding)
             }
         }
-        .frame(minWidth: 500, minHeight: 400)
-        .onDrop(of: [.fileURL], isTargeted: $isDragTargeted) { providers in
-            guard hasAccess else { return false }
-            return handleDrop(providers)
+        .confirmationDialog(
+            String.localizedStringWithFormat(
+                String(localized: "speakers.unsaved.remove.title"),
+                removedItem?.record.map(UnsavedSpeakerResultsExporter.title(of:)) ?? ""
+            ),
+            isPresented: Binding(get: { removedItem != nil }, set: { if !$0 { removedItem = nil } }),
+            presenting: removedItem
+        ) { item in
+            Button(String(localized: "Remove"), role: .destructive) { remove(item) }
+        } message: { _ in
+            Text(String(localized: "speakers.unsaved.remove.message"))
         }
-        .fileImporter(
-            isPresented: $showFilePicker,
-            allowedContentTypes: FileTranscriptionViewModel.allowedContentTypes,
-            allowsMultipleSelection: true
-        ) { result in
-            if case .success(let urls) = result {
-                add(urls)
-            }
-        }
-        .onChange(of: viewModel.batchState) { _, state in
-            switch state {
-            case .cancelled:
-                // Cancelling stops one file; the rest of the queue carries on.
-                for item in viewModel.files where item.state == .cancelled {
-                    viewModel.removeFile(item)
-                }
-                startPending()
-            case .done:
-                startPending()
-            default:
-                break
-            }
-        }
-        .onChange(of: viewModel.engineChoice) { _, _ in
-            startPending()
+        .alert(
+            String(localized: "Export Failed"),
+            isPresented: Binding(get: { exportFailureMessage != nil }, set: { if !$0 { exportFailureMessage = nil } })
+        ) {
+            Button(String(localized: "OK"), role: .cancel) {}
+        } message: {
+            Text(exportFailureMessage ?? "")
         }
     }
 
@@ -138,33 +189,27 @@ struct SpeakersView: View {
 
     // MARK: - Recordings
 
-    private struct RowModel: Identifiable {
-        let id: UUID
-        let file: FileTranscriptionViewModel.FileItem?
-        let record: TranscriptionRecord?
-    }
-
-    /// Files added on this page first, in queue order, then the other
-    /// recordings with speakers from History.
-    private var rowModels: [RowModel] {
+    private var recordings: SpeakerRecordingList {
         // Reading `recentRecords` keeps the list current when History changes.
         _ = historyService.recentRecords.count
-        var claimed = Set<UUID>()
-        var models = viewModel.files.map { item in
-            let record = item.historyRecordID.flatMap { historyService.record(withID: $0) }
-            if let record { claimed.insert(record.id) }
-            return RowModel(id: item.id, file: item, record: record)
-        }
-        models += historyService.speakerRecords(limit: Self.shownRecordings)
-            .filter { !claimed.contains($0.id) }
-            .map { RowModel(id: $0.id, file: nil, record: $0) }
-        return models
+        return SpeakerRecordingList(
+            files: viewModel.files,
+            coordinator: coordinator,
+            savedRecords: historyService.speakerRecords(limit: Self.shownRecordings),
+            savesNewRecords: savesNewRecords
+        )
+    }
+
+    private var savesNewRecords: Bool {
+        _ = historyEnabled
+        return HistorySavingPolicy.savesNewRecords()
     }
 
     @ViewBuilder
     private var recordingsTab: some View {
         addCard
-        if rowModels.isEmpty {
+        let list = recordings
+        if list.unsaved.isEmpty, list.saved.isEmpty {
             howItWorks
         } else {
             recordingsList
@@ -304,57 +349,128 @@ struct SpeakersView: View {
 
     @ViewBuilder
     private var recordingsList: some View {
-        let models = rowModels
-        if !models.isEmpty {
+        let list = recordings
+        if !list.unsaved.isEmpty {
+            unsavedCard(list.unsaved)
+        }
+        if !list.saved.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text(String(localized: "speakers.page.recordings.title"))
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
-
-                VStack(spacing: 0) {
-                    ForEach(Array(models.enumerated()), id: \.element.id) { index, model in
-                        if index > 0 {
-                            Divider().padding(.leading, 62)
-                        }
-                        row(model)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(String(localized: "speakers.page.recordings.title"))
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                    if !savesNewRecords {
+                        Text(String(localized: "speakers.unsaved.saved.caption"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
-                .background(
-                    RoundedRectangle(cornerRadius: SettingsLayoutMetrics.cardCornerRadius, style: .continuous)
-                        .fill(Color(nsColor: .controlBackgroundColor))
-                )
-                .clipShape(RoundedRectangle(cornerRadius: SettingsLayoutMetrics.cardCornerRadius, style: .continuous))
-                .animation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.85), value: models.map(\.id))
+
+                rows(list.saved)
+                    .background(
+                        RoundedRectangle(cornerRadius: SettingsLayoutMetrics.cardCornerRadius, style: .continuous)
+                            .fill(Color(nsColor: .controlBackgroundColor))
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: SettingsLayoutMetrics.cardCornerRadius, style: .continuous))
             }
         }
     }
 
+    private func rows(_ items: [SpeakerRecordingItem]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                if index > 0 {
+                    Divider().padding(.leading, 62)
+                }
+                row(item)
+            }
+        }
+        .animation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.85), value: items.map(\.id))
+    }
+
     @ViewBuilder
-    private func row(_ model: RowModel) -> some View {
-        if let record = model.record {
-            recordRow(record, isFresh: model.file != nil)
-        } else if let item = model.file {
-            fileRow(item)
+    private func row(_ item: SpeakerRecordingItem) -> some View {
+        if let record = item.record {
+            recordRow(record, of: item)
+        } else if let file = item.file {
+            fileRow(file)
         }
     }
 
-    private func recordRow(_ record: TranscriptionRecord, isFresh: Bool) -> some View {
+    // MARK: - Results that are not saved in History
+
+    private func unsavedCard(_ items: [SpeakerRecordingItem]) -> some View {
+        let records = items.compactMap(\.record)
+        let exportable = records.filter { coordinator.stages[$0.id] == nil }
+        return UnsavedSpeakerResultsCard(
+            savesNewRecords: savesNewRecords,
+            allExported: !items.isEmpty && exportable.count == items.count
+                && exportable.allSatisfy(coordinator.isExported),
+            canExport: !exportable.isEmpty,
+            onExportAll: { exportAll(exportable, format: $0) },
+            rows: { rows(items) }
+        )
+    }
+
+    private func exportAll(_ records: [TranscriptionRecord], format: SpeakerTranscriptExportFormat) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.prompt = String(localized: "Export Here")
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        let failed = UnsavedSpeakerResultsExporter.export(records, format: format, to: folder, coordinator: coordinator)
+        guard !failed.isEmpty else { return }
+        let names = failed.joined(separator: "\n")
+        exportFailureMessage = String(localized: "These transcripts weren't saved:\n\(names)")
+    }
+
+    /// Asks first when the result would be lost.
+    private func requestRemoval(of item: SpeakerRecordingItem) {
+        if let record = item.record, !coordinator.isExported(record) {
+            removedItem = item
+        } else {
+            remove(item)
+        }
+    }
+
+    private func remove(_ item: SpeakerRecordingItem) {
+        if let file = item.file {
+            // Removes the file's unsaved result too.
+            viewModel.removeFile(file)
+        } else if let record = item.record {
+            coordinator.discardUnsavedResult(recordID: record.id)
+        }
+    }
+
+    private func recordRow(_ record: TranscriptionRecord, of item: SpeakerRecordingItem) -> some View {
         let phase = phase(of: record)
         let isWorking = coordinator.stages[record.id] != nil
+        let isUnsaved = coordinator.isUnsaved(recordID: record.id)
         var canRetry = false
         if case .failed = phase { canRetry = coordinator.startError(for: record) == nil }
+        let duration = SpeakerTranscriptPresentation.timestamp(record.durationSeconds)
+        // The queue must keep its files while it works through them.
+        let canRemove = isUnsaved && (item.file == nil || viewModel.batchState != .processing)
         return SpeakerRecordingRow(
-            title: record.appName ?? record.source.displayName,
-            detail: [
+            title: UnsavedSpeakerResultsExporter.title(of: record),
+            detail: isUnsaved ? duration : [
                 record.timestamp.formatted(date: .abbreviated, time: .shortened),
-                SpeakerTranscriptPresentation.timestamp(record.durationSeconds),
+                duration,
             ].joined(separator: " · "),
             systemImage: record.source == .recorder ? "mic.fill" : "doc.fill",
             phase: phase,
-            isFresh: isFresh,
-            onOpen: { SpeakerNavigation.openInHistory(record.id) },
+            isFresh: isUnsaved || item.file != nil,
+            onOpen: {
+                if isUnsaved {
+                    openedResultID = record.id
+                } else {
+                    SpeakerNavigation.openInHistory(record.id)
+                }
+            },
             onCancel: isWorking ? { coordinator.cancel(recordID: record.id) } : nil,
-            onRetry: canRetry ? { _ = coordinator.start(recordID: record.id) } : nil
+            onRetry: canRetry ? { _ = coordinator.start(recordID: record.id) } : nil,
+            onRemove: canRemove ? { requestRemoval(of: item) } : nil
         )
     }
 
@@ -391,7 +507,9 @@ struct SpeakersView: View {
             onRetry = isProcessing ? nil : { viewModel.transcribeAll() }
             onRemove = remove
         case .done:
-            phase = item.hasNoSpeech ? .ready([]) : .failed(String(localized: "speakers.page.file.notSaved"))
+            phase = item.hasNoSpeech
+                ? .ready([])
+                : .failed(String(localized: savesNewRecords ? "speakers.page.file.notSaved" : "speakers.status.failed"))
             onRemove = remove
         }
         return SpeakerRecordingRow(
@@ -540,6 +658,7 @@ struct SpeakersView: View {
     /// Adds the files and starts on them right away.
     private func add(_ urls: [URL]) {
         viewModel.addFiles(urls)
+        openedResultID = nil
         section = .recordings
         startPending()
     }

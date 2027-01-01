@@ -18,6 +18,16 @@ public protocol HistoryReading: AnyObject {
     /// Opens the record in the History window. With `seconds`, a recording
     /// shows the passage at that time.
     func showRecord(withID id: UUID, atSeconds seconds: Double?)
+
+    /// Whether the app adds new records to History now. While it does not, a module
+    /// should not write what it learns about new recordings to disk either. Since
+    /// ModuleKit 2.7.
+    var savesNewRecords: Bool { get }
+}
+
+public extension HistoryReading {
+    /// Hosts before ModuleKit 2.7 do not say.
+    var savesNewRecords: Bool { true }
 }
 
 /// A saved change to History's records.

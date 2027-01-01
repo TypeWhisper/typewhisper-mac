@@ -6,7 +6,8 @@ import TypeWhisperPluginSDK
 
 /// State of the speaker workspace of one History record: the transcript by
 /// speaker, what is selected, which speakers play, and the corrections with
-/// undo.
+/// undo. Also works on a result that is not saved in History, which then
+/// teaches no voice profile.
 @MainActor
 final class SpeakerWorkspaceModel: ObservableObject {
     struct Row: Identifiable, Equatable {
@@ -54,8 +55,25 @@ final class SpeakerWorkspaceModel: ObservableObject {
     @Published private(set) var revealRequest: RevealRequest?
     private var pendingRevealTime: TimeInterval?
 
+    /// Called when the whole transcript is about to be copied or written to a file. The
+    /// returned closure is called once that has worked.
+    var willExport: (() -> () -> Void)?
+    /// Replaced in tests.
+    var copyText: (String) -> Bool = { TranscriptExporter.copyToPasteboard($0) }
+    var chooseExportURL: (_ fileName: String) -> URL? = { fileName in
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = fileName
+        panel.canCreateDirectories = true
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
     private let recordID: UUID
     private let historyService: HistoryService
+    /// History itself, for names from earlier recordings.
+    private let savedHistory: HistoryService
+    private let profiles: VoiceProfileStore?
+    /// Nil for a result that is not saved in History: its voices are not kept, so no
+    /// profile can be created from or changed by it.
     private let voices: SpeakerVoiceProfileService?
     private let nameSuggestionSources: [ModuleSpeakerNameSuggestionSource]
     private let defaults: UserDefaults
@@ -65,16 +83,22 @@ final class SpeakerWorkspaceModel: ObservableObject {
     private var words: [TranscriptionWord] = []
     private var wordTokens: [Int: [WordToken]] = [:]
 
+    /// - Parameters:
+    ///   - historyService: The store that holds the record: History, or the unsaved results.
+    ///   - savedHistory: History, when the record is in the unsaved results.
     init(
         recordID: UUID,
         historyService: HistoryService,
+        savedHistory: HistoryService? = nil,
         voices: SpeakerVoiceProfileService? = nil,
         nameSuggestionSources: [ModuleSpeakerNameSuggestionSource] = [],
         defaults: UserDefaults = .standard
     ) {
         self.recordID = recordID
         self.historyService = historyService
-        self.voices = voices
+        self.savedHistory = savedHistory ?? historyService
+        profiles = voices?.store
+        self.voices = historyService.isInMemory ? nil : voices
         self.nameSuggestionSources = nameSuggestionSources
         self.defaults = defaults
         playback.clock.$time
@@ -407,7 +431,7 @@ final class SpeakerWorkspaceModel: ObservableObject {
         let previousName = table.displayName(for: speakerID) ?? ""
         let keepsVoice = !previousName.isEmpty
             && SpeakerTranscriptPresentation.nameKey(name) == SpeakerTranscriptPresentation.nameKey(previousName)
-        if keepsVoice, table.isSuggestion(for: speakerID) {
+        if keepsVoice, table.isSuggestion(for: speakerID), !historyService.isInMemory {
             confirmVoice(of: speakerID)
             return
         }
@@ -468,12 +492,12 @@ final class SpeakerWorkspaceModel: ObservableObject {
     /// the user's name for recordings unless another speaker is the user already.
     func nameCandidates(for speakerID: String, matching typed: String = "") -> [SpeakerNameCandidate] {
         guard transcript != nil else { return [] }
-        if earlierNames == nil { earlierNames = historyService.speakerNameHistory() }
+        if earlierNames == nil { earlierNames = savedHistory.speakerNameHistory() }
         let others = speakerIDs.filter { $0 != speakerID }
         return SpeakerNameCandidate.candidates(
             organizer: meeting?.organizer,
             attendees: meeting?.attendees ?? [],
-            people: voices?.store.profiles.map(\.name) ?? [],
+            people: profiles?.profiles.map(\.name) ?? [],
             earlierNames: earlierNames ?? [],
             ownName: others.contains(where: isOwnSpeaker) ? nil : SpeakerOwnName.current(defaults: defaults),
             taken: speakerIDs.compactMap { names?.displayName(for: $0) },
@@ -484,7 +508,10 @@ final class SpeakerWorkspaceModel: ObservableObject {
     // MARK: - Voice profiles
 
     func voiceState(of speakerID: String) -> SpeakerVoiceState {
-        voices?.state(of: speakerID, inRecordID: recordID) ?? .none
+        if historyService.isInMemory {
+            return names?.isSuggestion(for: speakerID) == true ? .suggestion : .none
+        }
+        return voices?.state(of: speakerID, inRecordID: recordID) ?? .none
     }
 
     func enrollVoice(of speakerID: String) {
@@ -493,12 +520,24 @@ final class SpeakerWorkspaceModel: ObservableObject {
     }
 
     func confirmVoice(of speakerID: String) {
+        if historyService.isInMemory {
+            // Only the name is confirmed; the profile learns nothing from it.
+            guard let name = names?.displayName(for: speakerID), names?.isSuggestion(for: speakerID) == true else { return }
+            rename(speakerID, to: name, undoManager: nil)
+            return
+        }
         voices?.confirm(speakerID, inRecordID: recordID)
         reload()
     }
 
     func rejectVoice(of speakerID: String) {
-        voices?.reject(speakerID, inRecordID: recordID)
+        if historyService.isInMemory {
+            if voiceState(of: speakerID) == .suggestion {
+                historyService.rejectSpeakerSuggestion(for: speakerID, inRecordID: recordID)
+            }
+        } else {
+            voices?.reject(speakerID, inRecordID: recordID)
+        }
         reload()
     }
 
@@ -614,22 +653,19 @@ final class SpeakerWorkspaceModel: ObservableObject {
 
     func copyWithNames() {
         guard let transcript else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(
-            SpeakerTranscriptPresentation.plainText(of: transcript, names: names),
-            forType: .string
-        )
+        let didExport = willExport?()
+        guard copyText(SpeakerTranscriptPresentation.plainText(of: transcript, names: names)) else { return }
+        didExport?()
     }
 
     func export(_ format: SpeakerTranscriptExportFormat, title: String?) {
         guard let transcript else { return }
         let content = SpeakerTranscriptExporter.content(of: transcript, names: names, title: title, format: format)
-        let panel = NSSavePanel()
+        let didExport = willExport?()
         let baseName = (title.map { ($0 as NSString).deletingPathExtension } ?? "Transcript")
-        panel.nameFieldStringValue = "\(baseName).\(format.fileExtension)"
-        panel.canCreateDirectories = true
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        TranscriptExporter.writeContent(content, to: url, suggestedName: baseName)
+        guard let url = chooseExportURL("\(baseName).\(format.fileExtension)") else { return }
+        guard TranscriptExporter.writeContent(content, to: url, suggestedName: baseName) else { return }
+        didExport?()
     }
 }
 

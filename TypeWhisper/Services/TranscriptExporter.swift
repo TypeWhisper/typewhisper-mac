@@ -41,6 +41,12 @@ enum TranscriptExportFormat: String, CaseIterable {
 }
 
 enum TranscriptExporter {
+    /// Returns false when the pasteboard did not take the text, for example because
+    /// another app wrote to it at the same moment.
+    static func copyToPasteboard(_ text: String, pasteboard: NSPasteboard = .general) -> Bool {
+        pasteboard.clearContents()
+        return pasteboard.setString(text, forType: .string)
+    }
 
     /// The file content for `result`, or nil when there is nothing to save.
     /// `audioPath` goes into the Markdown's frontmatter, as for Watch Folder exports.

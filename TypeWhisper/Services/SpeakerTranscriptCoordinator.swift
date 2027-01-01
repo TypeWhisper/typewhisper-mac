@@ -14,13 +14,22 @@ enum SpeakerWorkspacePremiumAccess {
     }
 }
 
-/// Writes the History audio copy of a recording with speaker detection.
+/// Writes the audio copy speaker detection reads, which History keeps with a saved record.
 enum SpeakerAudioWriter {
     static let sampleRate: Double = 16_000
 
-    /// Encodes 16 kHz mono samples as AAC in an `.m4a` file.
+    /// Encodes 16 kHz mono samples as AAC in an `.m4a` file. Leaves no file when it fails.
     static func writeAAC(samples: [Float], to url: URL) throws {
         try? FileManager.default.removeItem(at: url)
+        do {
+            try encodeAAC(samples: samples, to: url)
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+            throw error
+        }
+    }
+
+    private static func encodeAAC(samples: [Float], to url: URL) throws {
         let settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatMPEG4AAC,
             AVSampleRateKey: sampleRate,
@@ -230,14 +239,21 @@ struct SpeakerRecordingInput {
     var othersSpeech: [ClosedRange<TimeInterval>] = []
     /// The Recorder's `recording_id` for the audio file this record came from.
     var recorderRecordingID: UUID?
+    /// The recording or imported file itself, which a result that is not saved in
+    /// History plays and detects speakers in again.
+    var sourceURL: URL?
 }
 
-/// Saves a recording to History and starts speaker detection. Returns the
-/// record's ID, or nil when nothing was saved.
+/// Adds a recording to History, or keeps it in memory while History is turned off, and
+/// starts speaker detection. Returns the record's ID, or nil when nothing was added.
 typealias SpeakerRecordIntake = @MainActor (SpeakerRecordingInput) async -> UUID?
 
 /// Runs speaker detection for History records: one record at a time, with
 /// the Premium check, model download, alignment, and storage.
+///
+/// While History is turned off, new results stay in memory until the app quits
+/// (`unsavedResults`). The audio copy that detection reads is then a temporary file, which
+/// goes as soon as the run ends.
 @MainActor
 final class SpeakerTranscriptCoordinator: ObservableObject {
     /// The plugin that ships in the app and provides the detection.
@@ -276,6 +292,21 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
     @Published private(set) var modelError: String?
 
     private let historyService: HistoryService
+    /// Results made while History was turned off; nil until there is one. History, sync,
+    /// search and the API know nothing of them.
+    private(set) var unsavedResults: HistoryService?
+    /// The changes of `unsavedResults`, also of a store that is created later.
+    let unsavedChanges = PassthroughSubject<HistoryRecordChange, Never>()
+    private var unsavedSubscriptions = Set<AnyCancellable>()
+    /// The temporary audio copies of unsaved results whose detection has not ended yet.
+    private var detectionAudio: [UUID: URL] = [:]
+    /// The content each unsaved result had when the user last exported or copied it.
+    private var exportedContent: [UUID: ExportedContent] = [:]
+    /// Reads 16 kHz mono samples from the file an unsaved result was made from, to detect
+    /// its speakers again.
+    var sourceSamplesLoader: (@MainActor (URL) async throws -> [Float])?
+    private let savesToHistory: @MainActor () -> Bool
+    private let writeAudio: @Sendable ([Float], URL) throws -> Void
     private let providerSource: @MainActor () -> (any SpeakerDiarizationProviderPlugin)?
     private let premiumAccess: @MainActor () -> Bool
     /// Transcribes a record's audio again to get segment timing, for records
@@ -295,14 +326,151 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
     init(
         historyService: HistoryService,
         providerSource: @escaping @MainActor () -> (any SpeakerDiarizationProviderPlugin)?,
-        premiumAccess: @escaping @MainActor () -> Bool
+        premiumAccess: @escaping @MainActor () -> Bool,
+        savesToHistory: @escaping @MainActor () -> Bool = { HistorySavingPolicy.savesNewRecords() },
+        writeAudio: @escaping @Sendable ([Float], URL) throws -> Void = { try SpeakerAudioWriter.writeAAC(samples: $0, to: $1) }
     ) {
         self.historyService = historyService
         self.providerSource = providerSource
         self.premiumAccess = premiumAccess
+        self.savesToHistory = savesToHistory
+        self.writeAudio = writeAudio
         historyService.isSpeakerDetectionActive = { [weak self] recordID in
             self?.stages[recordID] != nil
         }
+    }
+
+    // MARK: - Results that are not saved in History
+
+    /// True for a result that is gone when the app quits.
+    func isUnsaved(recordID: UUID) -> Bool {
+        unsavedResults?.record(withID: recordID) != nil
+    }
+
+    /// The store that holds the record: History, or the unsaved results.
+    func store(forRecordID recordID: UUID) -> HistoryService {
+        if let unsavedResults, unsavedResults.record(withID: recordID) != nil { return unsavedResults }
+        return historyService
+    }
+
+    /// Removes an unsaved result and stops its detection. History records are left alone.
+    func discardUnsavedResult(recordID: UUID) {
+        guard let unsavedResults, isUnsaved(recordID: recordID) else { return }
+        cancel(recordID: recordID)
+        exportedContent[recordID] = nil
+        unsavedResults.deleteRecord(withID: recordID)
+    }
+
+    /// The results that are gone when the app quits, newest first.
+    var unsavedRecords: [TranscriptionRecord] {
+        unsavedResults?.speakerRecords() ?? []
+    }
+
+    private struct ExportedContent: Equatable {
+        let text: String
+        let transcript: Data?
+        let names: Data?
+
+        init(_ record: TranscriptionRecord) {
+            text = record.finalText
+            transcript = record.speakerTranscriptData
+            names = record.speakerNamesData
+        }
+    }
+
+    /// Remembers that the user exported or copied an unsaved result as it is now.
+    func markExported(recordID: UUID) {
+        exportReceipt(recordID: recordID)()
+    }
+
+    /// Takes note of an unsaved result as it is now. Call the returned closure once this
+    /// content was exported or copied; the result can change while a save panel is open.
+    func exportReceipt(recordID: UUID) -> () -> Void {
+        guard let record = unsavedResults?.record(withID: recordID) else { return {} }
+        let content = ExportedContent(record)
+        return { [weak self] in
+            guard let self, self.unsavedResults?.record(withID: recordID) != nil else { return }
+            self.objectWillChange.send()
+            self.exportedContent[recordID] = content
+        }
+    }
+
+    /// False again once names, text or speakers change after the export.
+    func isExported(_ record: TranscriptionRecord) -> Bool {
+        exportedContent[record.id] == ExportedContent(record)
+    }
+
+    /// The store of unsaved results, created with the first one.
+    private func makeUnsavedResults() -> HistoryService? {
+        if let unsavedResults { return unsavedResults }
+        do {
+            let store = try HistoryService.inMemory()
+            store.isSpeakerDetectionActive = historyService.isSpeakerDetectionActive
+            store.objectWillChange
+                .sink { [weak self] in self?.objectWillChange.send() }
+                .store(in: &unsavedSubscriptions)
+            store.changes
+                .sink { [weak self] in self?.unsavedChanges.send($0) }
+                .store(in: &unsavedSubscriptions)
+            unsavedResults = store
+            return store
+        } catch {
+            speakerLogger.error("Failed to create the store of unsaved results: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
+    // MARK: - Temporary audio
+
+    private static let detectionAudioPrefix = "Speakers-"
+
+    private static func newDetectionAudioURL() -> URL {
+        UserDataLocations.temporaryItemURL("\(detectionAudioPrefix)\(UUID().uuidString).m4a")
+    }
+
+    /// Removes the audio copies of detection runs that a quit or a crash interrupted.
+    static func removeLeftoverDetectionAudio() {
+        let prefix = UserDataLocations.temporaryItemPrefix + detectionAudioPrefix
+        for url in UserDataLocations.temporaryItems(withPrefix: prefix) {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    private func removeDetectionAudio(recordID: UUID) {
+        guard let url = detectionAudio.removeValue(forKey: recordID) else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    /// Writes the audio copy off the main actor. Returns false when that failed.
+    private func didWriteAudio(_ samples: [Float], to url: URL) async -> Bool {
+        let writeAudio = writeAudio
+        return await Task.detached(priority: .utility) {
+            do {
+                try writeAudio(samples, url)
+                return true
+            } catch {
+                speakerLogger.error("Failed to save speaker audio: \(error.localizedDescription, privacy: .public)")
+                // Half a file is of no use and would stay for good.
+                try? FileManager.default.removeItem(at: url)
+                return false
+            }
+        }.value
+    }
+
+    /// The audio a detection run reads: History's copy, or for an unsaved result a
+    /// temporary copy, which is made again when speakers are detected again.
+    private func detectionAudioURL(forRecordID recordID: UUID, recordingURL: URL?) async throws -> URL {
+        if let url = detectionAudio[recordID] { return url }
+        guard let recordingURL else { throw CocoaError(.fileNoSuchFile) }
+        guard isUnsaved(recordID: recordID) else { return recordingURL }
+        guard let sourceSamplesLoader else { throw CocoaError(.fileReadUnknown) }
+        let samples = try await sourceSamplesLoader(recordingURL)
+        try Task.checkCancellation()
+        let url = Self.newDetectionAudioURL()
+        // Known before it is written, so the end of the run removes it in any case.
+        detectionAudio[recordID] = url
+        guard await didWriteAudio(samples, to: url) else { throw CocoaError(.fileWriteUnknown) }
+        return url
     }
 
     var hasPremiumAccess: Bool { premiumAccess() }
@@ -373,7 +541,8 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
     func startError(for record: TranscriptionRecord) -> StartError? {
         guard premiumAccess() else { return .premiumRequired }
         guard providerSource() != nil else { return .providerUnavailable }
-        guard historyService.audioFileURL(for: record) != nil else { return .audioMissing }
+        guard detectionAudio[record.id] != nil
+            || store(forRecordID: record.id).audioFileURL(for: record) != nil else { return .audioMissing }
         guard record.timedTextGranularity != .none || timingSource != nil else { return .timingMissing }
         return nil
     }
@@ -391,10 +560,11 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
     /// - Returns: Why detection could not start, or nil when it was queued.
     @discardableResult
     func start(recordID: UUID, speakerCount: Int? = nil) -> StartError? {
-        guard let record = historyService.record(withID: recordID) else { return .audioMissing }
+        let store = store(forRecordID: recordID)
+        guard let record = store.record(withID: recordID) else { return .audioMissing }
         if let error = startError(for: record) {
             if record.speakerTranscriptState == .pending {
-                historyService.setSpeakerTranscriptState(.failed, forRecordID: recordID)
+                store.setSpeakerTranscriptState(.failed, forRecordID: recordID)
             }
             return error
         }
@@ -403,7 +573,7 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
         outcomes[recordID] = nil
         stages[recordID] = .waiting
         if record.speakerTranscript == nil {
-            historyService.setSpeakerTranscriptState(.pending, forRecordID: recordID)
+            store.setSpeakerTranscriptState(.pending, forRecordID: recordID)
         }
         let previous = lastTask
         let task = Task { [weak self] in
@@ -423,14 +593,21 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
     /// returned itself are used as they are; otherwise detection is queued.
     /// A Recorder recording that already has its speaker record keeps that record,
     /// whose ID is returned. A record without speakers is replaced.
+    ///
+    /// While History is turned off, the result is kept in memory instead. Nothing is
+    /// written to History then, and the recording's record without speakers stays.
     func addRecording(_ input: SpeakerRecordingInput) async -> UUID? {
         guard premiumAccess() else { return nil }
-        var replaced: (id: UUID, timestamp: Date)?
+        var savesRecord = savesToHistory()
+        var earlier: (id: UUID, timestamp: Date)?
         if let recordingID = input.recorderRecordingID {
             do {
                 if let existing = try historyService.record(forRecorderRecordingID: recordingID) {
                     guard existing.speakerTranscriptState == nil else { return existing.id }
-                    replaced = (existing.id, existing.timestamp)
+                    earlier = (existing.id, existing.timestamp)
+                }
+                if !savesRecord, let unsaved = try unsavedResults?.record(forRecorderRecordingID: recordingID) {
+                    return unsaved.id
                 }
             } catch {
                 // Without the lookup a second record for the same recording could be saved.
@@ -450,21 +627,32 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
             || (providerSource() != nil && (!timedText.isEmpty || timingSource != nil)) else { return nil }
 
         let id = UUID()
-        let audioURL = historyService.speakerAudioFileURL(forRecordID: id)
-        let samples = input.samples
         let clearGeneration = historyService.clearGeneration
-        let didWriteAudio = await Task.detached(priority: .utility) {
-            do {
-                try SpeakerAudioWriter.writeAAC(samples: samples, to: audioURL)
-                return true
-            } catch {
-                speakerLogger.error("Failed to save speaker audio: \(error.localizedDescription, privacy: .public)")
-                return false
+        if savesRecord {
+            let audioURL = historyService.speakerAudioFileURL(forRecordID: id)
+            guard await didWriteAudio(input.samples, to: audioURL) else { return nil }
+            if !savesToHistory() {
+                // History was turned off while the audio was written.
+                try? FileManager.default.removeItem(at: audioURL)
+                savesRecord = false
             }
-        }.value
-        guard didWriteAudio, historyService.addSpeakerRecord(
+        }
+        let store: HistoryService
+        if savesRecord {
+            store = historyService
+        } else {
+            guard let unsaved = makeUnsavedResults() else { return nil }
+            store = unsaved
+            // Speakers the engine labelled itself need no detection and so no audio copy.
+            if providerTranscript == nil {
+                let audioURL = Self.newDetectionAudioURL()
+                guard await didWriteAudio(input.samples, to: audioURL) else { return nil }
+                detectionAudio[id] = audioURL
+            }
+        }
+        guard store.addSpeakerRecord(
             id: id,
-            timestamp: replaced?.timestamp ?? Date(),
+            timestamp: earlier?.timestamp ?? Date(),
             text: input.result.text,
             title: input.title,
             source: input.source,
@@ -479,15 +667,26 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
             othersSpeech: input.othersSpeech,
             recorderRecordingID: input.recorderRecordingID,
             transcript: providerTranscript,
-            capturedInClearGeneration: clearGeneration
-        ) else { return nil }
+            // Clearing History does not concern a result that never gets there.
+            capturedInClearGeneration: savesRecord ? clearGeneration : nil,
+            sourceAudioURL: input.sourceURL
+        ) else {
+            removeDetectionAudio(recordID: id)
+            return nil
+        }
         // The record without speakers goes only once the one with speakers is saved.
-        if let replaced {
-            historyService.deleteRecord(withID: replaced.id)
+        if savesRecord {
+            if let earlier {
+                historyService.deleteRecord(withID: earlier.id)
+            }
+            if let recordingID = input.recorderRecordingID,
+               let unsaved = try? unsavedResults?.record(forRecorderRecordingID: recordingID) {
+                discardUnsavedResult(recordID: unsaved.id)
+            }
         }
 
-        if providerTranscript == nil {
-            start(recordID: id)
+        if providerTranscript == nil, start(recordID: id) != nil {
+            removeDetectionAudio(recordID: id)
         }
         return id
     }
@@ -509,7 +708,7 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
         let timedText = SpeakerTranscriptBuilder.timedText(from: result.segments)
         guard !timedText.isEmpty else { throw StartError.timingMissing }
 
-        let audioURL = UserDataLocations.temporaryItemURL("speakers-\(UUID().uuidString).m4a")
+        let audioURL = Self.newDetectionAudioURL()
         defer { try? FileManager.default.removeItem(at: audioURL) }
         try await Task.detached(priority: .utility) {
             try SpeakerAudioWriter.writeAAC(samples: samples, to: audioURL)
@@ -555,14 +754,17 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
         outcomes[recordID] = .cancelled
         stages[recordID] = nil
         tasks[recordID] = nil
+        removeDetectionAudio(recordID: recordID)
         finishWithoutResult(recordID: recordID)
     }
 
     private func run(recordID: UUID, speakerCount: Int?) async {
         let provider = providerSource()
+        let historyService = store(forRecordID: recordID)
         defer {
             stages[recordID] = nil
             tasks[recordID] = nil
+            removeDetectionAudio(recordID: recordID)
             if tasks.isEmpty, let provider {
                 Task { await provider.unloadDiarizationModels() }
             }
@@ -571,7 +773,7 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
               premiumAccess(),
               let provider,
               let record = historyService.record(withID: recordID),
-              let audioURL = historyService.audioFileURL(for: record) else {
+              startError(for: record) != .audioMissing else {
             outcomes[recordID] = Task.isCancelled ? .cancelled : .failed
             finishWithoutResult(recordID: recordID)
             return
@@ -593,8 +795,11 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
         let othersSpeech = record.speakerOthersSpeech
         let duration = record.durationSeconds
         let language = record.language
+        let recordingURL = historyService.audioFileURL(for: record)
 
         do {
+            let audioURL = try await detectionAudioURL(forRecordID: recordID, recordingURL: recordingURL)
+            guard isCurrent() else { return }
             if granularity == .none, let timingSource {
                 stages[recordID] = .transcribing
                 let result = try await timingSource(audioURL, language)
@@ -740,12 +945,18 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
             for (label, embedding) in result.speakerEmbeddings {
                 if let speakerID = numbering[label] { embeddings[speakerID] = embedding }
             }
-            voices?.recordVoices(
-                embeddings,
-                model: result.speakerEmbeddingModel ?? result.engine,
-                of: transcript,
-                recordID: recordID
-            )
+            let embeddingModel = result.speakerEmbeddingModel ?? result.engine
+            if historyService.isInMemory {
+                // Known people are recognized, but the voices of an unsaved result are not kept.
+                voices?.suggestNames(
+                    inUnsavedRecordID: recordID,
+                    of: historyService,
+                    embeddings: embeddings,
+                    model: embeddingModel
+                )
+            } else {
+                voices?.recordVoices(embeddings, model: embeddingModel, of: transcript, recordID: recordID)
+            }
         } catch is CancellationError {
             guard isCurrent() else { return }
             outcomes[recordID] = .cancelled
@@ -760,7 +971,7 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
 
     /// Names of an earlier run stay with the voices that are found again.
     private func carriedNames(to transcript: SpeakerTranscript, recordID: UUID) -> SpeakerNameTable? {
-        guard let record = historyService.record(withID: recordID),
+        guard let record = store(forRecordID: recordID).record(withID: recordID),
               let earlier = record.speakerTranscript else { return nil }
         return SpeakerCarryOver.names(from: earlier, names: record.speakerNames, to: transcript).names
     }
@@ -768,6 +979,7 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
     /// A run that produced nothing keeps an earlier transcript; without one
     /// the record is marked failed so it can be retried.
     private func finishWithoutResult(recordID: UUID) {
+        let historyService = store(forRecordID: recordID)
         guard let record = historyService.record(withID: recordID) else { return }
         let wasPending = record.speakerTranscriptState == .pending
         historyService.setSpeakerTranscriptState(
@@ -783,7 +995,8 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
 // MARK: - Recorder automation
 
 extension SpeakerTranscriptCoordinator {
-    /// Adds the speakers History holds for a Recorder recording to its completion.
+    /// Adds the speakers History holds for a Recorder recording to its completion, or
+    /// those of its unsaved result while History is turned off.
     /// - Parameter waitsForDetection: Waits for a detection run that is queued or
     ///   running for the recording first.
     func addingSpeakers(
@@ -792,7 +1005,9 @@ extension SpeakerTranscriptCoordinator {
     ) async -> RecorderTranscriptReadyPayload {
         func record() -> TranscriptionRecord? {
             do {
-                return try historyService.record(forRecorderRecordingID: payload.recordingID)
+                let saved = try historyService.record(forRecorderRecordingID: payload.recordingID)
+                guard saved?.speakerTranscriptState == nil else { return saved }
+                return try unsavedResults?.record(forRecorderRecordingID: payload.recordingID) ?? saved
             } catch {
                 speakerLogger.error("Failed to look up the speaker record of a recording: \(error.localizedDescription, privacy: .public)")
                 return nil

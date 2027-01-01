@@ -686,7 +686,7 @@ final class ModuleHostTests: XCTestCase {
         defer { TestSupport.remove(directory) }
         let history = HistoryService(appSupportDirectory: directory)
         let profileID = UUID()
-        let reading = AppSpeakerTranscriptReading(historyService: history) { $0 == profileID ? "Maya Chen" : nil }
+        let reading = AppSpeakerTranscriptReading(store: { _ in history }) { $0 == profileID ? "Maya Chen" : nil }
         let id = UUID()
         let recordingID = UUID()
         let transcript = SpeakerTranscript(source: .localDiarizer, segments: [
@@ -718,7 +718,25 @@ final class ModuleHostTests: XCTestCase {
             ModuleTranscriptSpeaker(id: "S2", suggestedName: "Maya Chen", voiceProfileName: "Maya Chen"),
             ModuleTranscriptSpeaker(id: "S3", name: "Jonas"),
         ])
+        XCTAssertTrue(read.isSavedInHistory)
         XCTAssertNil(reading.speakerTranscript(ofRecord: UUID()))
+    }
+
+    func testAResultThatIsNotSavedInHistoryIsMarked() throws {
+        let unsaved = try HistoryService.inMemory()
+        let id = UUID()
+        XCTAssertTrue(unsaved.addSpeakerRecord(
+            id: id, text: "Hi.", title: "Call", source: .recorder, durationSeconds: 4, language: "en",
+            engineUsed: "test", timedText: [], granularity: .segment,
+            transcript: SpeakerTranscript(source: .localDiarizer, segments: [
+                SpeakerTranscriptSegment(text: "Hi.", start: 0, end: 4, speakerID: "S1"),
+            ])
+        ))
+
+        let read = AppSpeakerTranscriptReading(store: { _ in unsaved }, voiceProfileName: { _ in nil })
+            .speakerTranscript(ofRecord: id)
+
+        XCTAssertEqual(read?.isSavedInHistory, false)
     }
 
     func testModuleNameSuggestionsSkipTheCurrentNameAndRepeats() throws {

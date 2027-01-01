@@ -4142,7 +4142,7 @@ final class DictationViewModel: ObservableObject {
                         modelUsed: modelDisplayName,
                         ruleName: self.effectiveRuleName,
                         wordsCount: wordCount,
-                        historyEnabled: UserDefaults.standard.object(forKey: UserDefaultsKeys.historyEnabled) as? Bool ?? true,
+                        historyEnabled: HistorySavingPolicy.savesNewRecords(),
                         historyClearGeneration: historyService.clearGeneration,
                         audioSamples: audioSamplesForHistory,
                         pipelineSteps: pipelineSteps.isEmpty ? nil : pipelineSteps,

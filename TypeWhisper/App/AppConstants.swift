@@ -531,4 +531,15 @@ struct SwiftDataStoreFactory {
         context.autosaveEnabled = true
         return (container, context)
     }
+
+    /// A store that writes nothing to disk and is gone when the app quits.
+    static func createInMemory(
+        for modelTypes: [any PersistentModel.Type]
+    ) throws -> (ModelContainer, ModelContext) {
+        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        let container = try ModelContainer(for: Schema(modelTypes), configurations: [config])
+        let context = ModelContext(container)
+        context.autosaveEnabled = true
+        return (container, context)
+    }
 }

@@ -1152,6 +1152,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await ServiceContainer.shared.cloudFolderSyncController.handleApplicationDidBecomeActive() }
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard !AppConstants.isRunningTests, !AppConstants.isScreenshotAutomation else { return .terminateNow }
+        let coordinator = ServiceContainer.shared.speakerTranscriptCoordinator
+        return UnsavedResultsQuitPrompt.confirmQuit(coordinator: coordinator) ? .terminateNow : .terminateCancel
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         if AppConstants.isScreenshotAutomation {
             try? FileManager.default.removeItem(at: AppConstants.appSupportDirectory)
@@ -1170,6 +1176,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ServiceContainer.shared.snippetService.saveDeferredUsageCounts()
         ServiceContainer.shared.dictionaryService.saveDeferredUsageCounts()
         ServiceContainer.shared.calendarMeetingAutomationController.shutdown()
+        SpeakerTranscriptCoordinator.removeLeftoverDetectionAudio()
     }
 
     /// TypeWhisper lives in the menu bar, so closing its last window must not quit it.

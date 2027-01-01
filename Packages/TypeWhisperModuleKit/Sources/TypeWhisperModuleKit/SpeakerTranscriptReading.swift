@@ -1,7 +1,9 @@
 import Foundation
 
 /// Reads who speaks when in History records with detected speakers, and the
-/// names the speakers have. Since ModuleKit 2.4.
+/// names the speakers have. Since ModuleKit 2.4. Also reads results that are not
+/// saved in History and are gone when the app quits, see
+/// `ModuleSpeakerTranscript.isSavedInHistory`.
 ///
 /// A record whose speakers or speaker names change is reported through
 /// `HistoryReading.observeChanges(_:)` as `.upserted`.
@@ -23,19 +25,24 @@ public struct ModuleSpeakerTranscript: Equatable, Sendable {
     public var segments: [ModuleSpeakerSegment]
     /// The speakers in the order they first speak.
     public var speakers: [ModuleTranscriptSpeaker]
+    /// False for a result the app keeps in memory only. Nothing about it should be
+    /// written to disk, and changes to it are not reported. Since ModuleKit 2.7.
+    public var isSavedInHistory: Bool
 
     public init(
         recordID: UUID,
         recordingID: UUID? = nil,
         version: String,
         segments: [ModuleSpeakerSegment],
-        speakers: [ModuleTranscriptSpeaker]
+        speakers: [ModuleTranscriptSpeaker],
+        isSavedInHistory: Bool = true
     ) {
         self.recordID = recordID
         self.recordingID = recordingID
         self.version = version
         self.segments = segments
         self.speakers = speakers
+        self.isSavedInHistory = isSavedInHistory
     }
 }
 
