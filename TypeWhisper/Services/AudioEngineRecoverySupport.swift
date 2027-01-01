@@ -373,6 +373,148 @@ final class CaptureStreamRegistry: @unchecked Sendable {
     }
 }
 
+/// How long a recording input may take before the start goes on without it.
+struct AudioInputStartTimeouts: Equatable {
+    /// From starting an input that was set up ahead of the dictation until its first audio.
+    /// A USB input takes about a second at most, even when it starts cold.
+    var prepared: TimeInterval = 2
+    /// The same for an input that is set up at the start. An iPhone microphone needs seconds.
+    var cold: TimeInterval = 10
+    /// How long a stop waits for an engine. It goes on stopping in the background after that.
+    var teardown: TimeInterval = 2
+    /// A start that takes longer than this no longer holds up a cancelled dictation.
+    var cancellationGrace: TimeInterval = 0.5
+}
+
+/// CoreAudio did not return from starting an input in time.
+struct AudioInputStartTimeoutError: LocalizedError {
+    var errorDescription: String? { "The microphone did not start in time." }
+}
+
+/// Decides which failures keep an input from being set up ahead of a dictation again.
+enum PreparedInputFailurePolicy {
+    /// A cancelled start, a changed format or a device that is gone says nothing about whether
+    /// the input can be set up ahead.
+    static func disablesPreparation(after error: Error) -> Bool {
+        if error is CancellationError || AudioEngineRecoveryPolicy.isRetryable(error: error) { return false }
+        guard let status = (error as? CoreAudioHALInputOperationError)?.status
+            ?? AudioEngineRecoveryPolicy.extractOSStatus(from: error) else { return true }
+        return status != kAudioHardwareBadObjectError
+            && !AudioEngineRecoveryPolicy.isRetryable(detail: "", osStatus: status)
+    }
+}
+
+/// Runs CoreAudio calls that start an input on a thread of their own, because they can block
+/// without ever returning (#2378). The caller waits until the call returns, its time is up or the
+/// start is cancelled. An abandoned input belongs to the blocked call: nothing else may touch it,
+/// and it is torn down as soon as the call returns.
+final class AudioInputStartSupervisor: @unchecked Sendable {
+    private final class Attempt: @unchecked Sendable {
+        let settled = DispatchSemaphore(value: 0)
+        let isAbandoned = OSAllocatedUnfairLock(initialState: false)
+    }
+
+    private final class Transfer<Value>: @unchecked Sendable {
+        var result: Result<Value, Error>?
+        let work: () throws -> Value
+        let discard: (Value?) -> Void
+
+        init(work: @escaping () throws -> Value, discard: @escaping (Value?) -> Void) {
+            self.work = work
+            self.discard = discard
+        }
+    }
+
+    private static let cancellationPollInterval: TimeInterval = 0.02
+    private let queue = DispatchQueue(
+        label: "com.typewhisper.audio-input-start",
+        qos: .userInteractive,
+        attributes: .concurrent
+    )
+    private let attempts = OSAllocatedUnfairLock(initialState: [ObjectIdentifier: Attempt]())
+
+    /// `work` receives a check that turns true once the input was abandoned. `discard` then tears
+    /// the input down after `work` returned. It gets the value, or nil when `work` failed.
+    func run<Value>(
+        _ input: AnyObject,
+        timeout: TimeInterval,
+        cancellationGrace: TimeInterval,
+        shouldCancel: () -> Bool = { false },
+        work: @escaping (_ isAbandoned: @escaping () -> Bool) throws -> Value,
+        discard: @escaping (Value?) -> Void
+    ) throws -> Value {
+        let key = ObjectIdentifier(input)
+        let attempt = Attempt()
+        let transfer = Transfer<Value>(
+            work: { [input] in
+                try withExtendedLifetime(input) {
+                    try work { attempt.isAbandoned.withLock { $0 } }
+                }
+            },
+            discard: discard
+        )
+        attempts.withLock { $0[key] = attempt }
+
+        queue.async { [attempts] in
+            let result = Result { try transfer.work() }
+            let wasAbandoned = attempts.withLock { attempts -> Bool in
+                if attempts[key] === attempt { attempts[key] = nil }
+                return attempt.isAbandoned.withLock { $0 }
+            }
+            guard wasAbandoned else {
+                transfer.result = result
+                attempt.settled.signal()
+                return
+            }
+            transfer.discard(try? result.get())
+        }
+
+        let startedAt = DispatchTime.now()
+        let deadline = startedAt + timeout
+        let cancellable = startedAt + cancellationGrace
+        while true {
+            let slice = min(deadline, DispatchTime.now() + Self.cancellationPollInterval)
+            if attempt.settled.wait(timeout: slice) == .success {
+                guard let result = transfer.result else { throw CancellationError() }
+                return try result.get()
+            }
+            let now = DispatchTime.now()
+            if now >= deadline {
+                if abandon(input) { throw AudioInputStartTimeoutError() }
+            } else if now >= cancellable, shouldCancel() {
+                if abandon(input) { throw CancellationError() }
+            } else {
+                continue
+            }
+            // The call returned, or someone else abandoned it, at the last moment.
+            attempt.settled.wait()
+            guard let result = transfer.result else { throw CancellationError() }
+            return try result.get()
+        }
+    }
+
+    /// Hands an input whose start has not returned over to that start, which tears it down.
+    /// Returns false when nothing is starting it, so the caller has to tear it down itself.
+    @discardableResult
+    func abandon(_ input: AnyObject) -> Bool {
+        let key = ObjectIdentifier(input)
+        return attempts.withLock { attempts -> Bool in
+            guard let attempt = attempts[key] else { return false }
+            let isFirst = attempt.isAbandoned.withLock { isAbandoned -> Bool in
+                defer { isAbandoned = true }
+                return !isAbandoned
+            }
+            if isFirst { attempt.settled.signal() }
+            return true
+        }
+    }
+
+    func isStarting(_ input: AnyObject) -> Bool {
+        let key = ObjectIdentifier(input)
+        return attempts.withLock { $0[key] != nil }
+    }
+}
+
 enum AudioEngineRecoveryErrorDomains {
     static let avfException = "com.typewhisper.AVFException"
     static let transientFormatMismatch = "com.typewhisper.AudioRecordingRecovery"
