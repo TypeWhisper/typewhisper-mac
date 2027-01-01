@@ -240,7 +240,7 @@ final class TranscriptionRecord {
     }
 
     /// The engine of a synchronized record until its text is there.
-    static let awaitedTextEngine = "remote"
+    static let awaitedTextEngine = UserDataSyncHistoryTextState.awaitedEngine
 
     var textState: UserDataSyncHistoryTextState {
         UserDataSyncHistoryTextState(

@@ -68,6 +68,10 @@ struct CalendarMeetingSettingsSection: View {
                 }
             }
 
+            if controller.startMode == .automatic {
+                AutomaticRecordingNoticeCard(notices: controller.recordingNotices)
+            }
+
             SettingsCard {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(String(localized: "calendarMeeting.settings.menuBar"))
@@ -283,7 +287,7 @@ struct CalendarMeetingSettingsSection: View {
         Binding(
             get: { controller.startMode },
             set: { startMode in
-                controller.setStartMode(startMode)
+                controller.chooseStartMode(startMode)
             }
         )
     }

@@ -44,12 +44,15 @@ enum UserDataSyncHistoryTextState: Sendable {
     /// before its text. It is neither sent nor taken over.
     case awaited
 
+    /// The engine of a recording whose text has not arrived yet.
+    static let awaitedEngine = "remote"
+
     /// - Parameter renderedDocument: Shown instead of the final text if there is one.
     init(rawText: String, finalText: String, renderedDocument: String?, processingState: String, engine: String) {
         if !rawText.isEmpty || !finalText.isEmpty || renderedDocument?.isEmpty == false {
             self = .present
         } else if processingState == RecordingProcessingState.failed.rawValue,
-                  engine != TranscriptionRecord.awaitedTextEngine {
+                  engine != Self.awaitedEngine {
             self = .failed
         } else {
             self = .awaited

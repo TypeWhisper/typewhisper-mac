@@ -393,6 +393,7 @@ final class ServiceContainer: ObservableObject {
             audioDeviceService: audioDeviceService,
             accessibilityAnnouncementService: accessibilityAnnouncementService
         )
+        audioRecorderViewModel.recordingNotices.presenter = MeetingRecordingNoticePanelController()
         liveSubtitlesService = LiveSubtitlesService(modelManager: modelManagerService)
         liveSubtitlesService.observeRecorder(audioRecorderViewModel.$state.eraseToAnyPublisher())
         let speakerCoordinator = SpeakerTranscriptCoordinator(

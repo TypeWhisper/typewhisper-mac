@@ -394,6 +394,7 @@ final class AudioRecorderViewModel: ObservableObject {
             if state != .recording { isMeetingRecording = false }
         }
     }
+    let recordingNotices: MeetingRecordingNotices
     /// The recording being made, for modules; nil while the Recorder records nothing.
     private(set) var currentSession: RecorderSession?
     /// Each recording when it starts and when it stops.
@@ -703,6 +704,7 @@ final class AudioRecorderViewModel: ObservableObject {
         microphoneIncidentNotifier: RecorderMicrophoneIncidentNotifying? = nil
     ) {
         self.recorderService = recorderService
+        recordingNotices = MeetingRecordingNotices(defaults: defaults)
         self.microphoneIncidentNotifier = microphoneIncidentNotifier ?? RecorderMicrophoneIncidentNotifier()
         self.audioDeviceService = audioDeviceService
         self.modelManager = modelManager
@@ -996,7 +998,15 @@ final class AudioRecorderViewModel: ObservableObject {
 
         switch state {
         case .idle:
-            startRecording()
+            // System audio is what other people say in a call.
+            guard systemAudioEnabled else {
+                startRecording()
+                return
+            }
+            recordingNotices.request(.record) { [weak self] in
+                guard let self, self.state == .idle, self.canToggleRecording else { return }
+                self.startRecording()
+            }
         case .recording:
             stopRecording()
         case .finalizing:

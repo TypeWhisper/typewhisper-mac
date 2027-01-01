@@ -34,8 +34,13 @@ extension ServiceContainer {
         if AppConstants.screenshotState == "recorder-queue" {
             audioRecorderViewModel.prepareScreenshotQueueFixture()
         }
-        if AppConstants.screenshotState == "recorder-meetings" {
+        if ["recorder-meetings", "automation-notice"].contains(AppConstants.screenshotState) {
             SettingsNavigationCoordinator.shared.recorderPart = .meetings
+        }
+        if ["recording-notice", "automation-notice"].contains(AppConstants.screenshotState) {
+            audioRecorderViewModel.recordingNotices.request(
+                AppConstants.screenshotState == "recording-notice" ? .joinAndRecord : .turnOnAutomaticRecording
+            ) {}
         }
         seedScreenshotRecorderFolders(state: AppConstants.screenshotState)
 

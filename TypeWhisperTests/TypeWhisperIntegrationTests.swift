@@ -29423,6 +29423,156 @@ extension TypeWhisperIntegrationTests {
     }
 
     @MainActor
+    func testFirstRecordingOfAMeetingWaitsForTheNoticeButJoiningNeverDoes() async throws {
+        try await withMenuMeeting(startMode: .off, stored: true) { menu in
+            await menu.controller.testingRefresh()
+            let meeting = try XCTUnwrap(menu.controller.upcomingMeetings.first)
+            let presenter = MeetingRecordingNoticePresenterDouble()
+            menu.recorder.recordingNotices.presenter = presenter
+
+            menu.controller.openLink(of: meeting)
+            XCTAssertEqual(menu.openedLinks().count, 1)
+            XCTAssertTrue(presenter.presented.isEmpty)
+
+            menu.controller.record(meeting)
+            presenter.answer(false)
+            menu.controller.joinAndRecord(meeting)
+            presenter.answer(false)
+            await menu.controller.testingAdvanceTime()
+            XCTAssertEqual(presenter.presented, [.record, .joinAndRecord])
+            XCTAssertEqual(menu.recorder.state, .idle)
+            XCTAssertEqual(menu.openedLinks().count, 1, "Cancel does not join either")
+
+            menu.controller.joinAndRecord(meeting)
+            presenter.answer(true)
+            await menu.controller.testingAdvanceTime()
+            XCTAssertEqual(menu.controller.recordedMeeting?.id, meeting.id)
+            XCTAssertEqual(menu.openedLinks().count, 2)
+            try await menu.stop()
+
+            menu.controller.record(meeting)
+            await menu.controller.testingAdvanceTime()
+            XCTAssertEqual(menu.recorder.state, .recording)
+            XCTAssertEqual(presenter.presented.count, 3)
+            try await menu.stop()
+        }
+    }
+
+    @MainActor
+    func testRecorderAsksOnlyBeforeRecordingSystemAudio() async throws {
+        try await withMenuMeeting(startMode: .off) { menu in
+            let presenter = MeetingRecordingNoticePresenterDouble()
+            menu.recorder.recordingNotices.presenter = presenter
+            menu.recorder.toggleRecording()
+            XCTAssertEqual(presenter.presented, [.record])
+            XCTAssertEqual(menu.recorder.state, .idle)
+            presenter.answer(true)
+            for _ in 0..<100 where menu.starts() == 0 {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            XCTAssertEqual(menu.recorder.state, .recording)
+            menu.recorder.toggleRecording()
+            try await menu.stop()
+            XCTAssertEqual(presenter.presented.count, 1)
+        }
+        try await withMenuMeeting(startMode: .off) { menu in
+            let presenter = MeetingRecordingNoticePresenterDouble()
+            menu.recorder.recordingNotices.presenter = presenter
+            menu.recorder.systemAudioEnabled = false
+            menu.recorder.micEnabled = true
+            menu.recorder.toggleRecording()
+            for _ in 0..<100 where menu.starts() == 0 {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            XCTAssertEqual(menu.recorder.state, .recording, "The microphone alone records no call")
+            XCTAssertTrue(presenter.presented.isEmpty)
+            try await menu.stop()
+        }
+    }
+
+    @MainActor
+    func testAutomaticRecordingIsTurnedOnOnlyAfterItsNotice() async throws {
+        try await withMenuMeeting(startMode: .reminder) { menu in
+            let presenter = MeetingRecordingNoticePresenterDouble()
+            menu.recorder.recordingNotices.presenter = presenter
+            menu.recorder.recordingNotices.confirm(.recording)
+
+            var changes = 0
+            let observer = menu.controller.objectWillChange.sink { changes += 1 }
+            defer { observer.cancel() }
+            menu.controller.chooseStartMode(.automatic)
+            XCTAssertEqual(presenter.presented, [.turnOnAutomaticRecording])
+            XCTAssertEqual(menu.controller.startMode, .reminder)
+            XCTAssertGreaterThan(changes, 0, "The picker has to show the current mode again")
+            presenter.answer(false)
+            XCTAssertEqual(menu.controller.startMode, .reminder)
+
+            menu.controller.chooseStartMode(.automatic)
+            menu.controller.chooseStartMode(.off)
+            XCTAssertEqual(presenter.dismissals, 1)
+            presenter.answer(true)
+            XCTAssertEqual(menu.controller.startMode, .off, "Off was chosen last")
+
+            menu.controller.chooseStartMode(.automatic)
+            presenter.answer(true)
+            XCTAssertEqual(menu.controller.startMode, .automatic)
+            menu.controller.chooseStartMode(.reminder)
+            menu.controller.chooseStartMode(.automatic)
+            XCTAssertEqual(menu.controller.startMode, .automatic)
+            XCTAssertEqual(presenter.presented.count, 3)
+        }
+    }
+
+    @MainActor
+    func testRecordingAcceptedInAReminderWaitsForTheNotice() async throws {
+        try await withMenuMeeting(startMode: .reminder, stored: true) { menu in
+            let presenter = MeetingRecordingNoticePresenterDouble()
+            menu.recorder.recordingNotices.presenter = presenter
+            await menu.controller.testingRefresh()
+            let meeting = try XCTUnwrap(menu.controller.upcomingMeetings.first)
+            await menu.activity(inCall: true)
+            await menu.advance(3)
+
+            menu.clock.notifications.respond(.armStart(meeting.id))
+            try await presenter.waitForNotices(1)
+            XCTAssertEqual(presenter.presented, [.record])
+            presenter.answer(false)
+            await menu.controller.testingRefresh()
+            await menu.advance(10)
+            XCTAssertNil(menu.countdown.presentation)
+            XCTAssertEqual(menu.recorder.state, .idle)
+
+            menu.clock.notifications.respond(.armStart(meeting.id))
+            try await presenter.waitForNotices(2)
+            presenter.answer(true)
+            for _ in 0..<100 where menu.countdown.presentation?.kind.isStart != true {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            await menu.advance(5)
+            XCTAssertEqual(menu.recorder.state, .recording)
+            try await menu.stop()
+        }
+    }
+
+    /// Automatic recording that was on before the notice existed, or that a profile sets.
+    @MainActor
+    func testAutomaticRecordingNeverWaitsForANotice() async throws {
+        try await withMenuMeeting(startMode: .automatic) { menu in
+            let presenter = MeetingRecordingNoticePresenterDouble()
+            menu.recorder.recordingNotices.presenter = presenter
+            await menu.controller.testingRefresh()
+            await menu.activity(inCall: true)
+            await menu.advance(3)
+            XCTAssertEqual(menu.countdown.presentation?.kind.isStart, true)
+            await menu.advance(5)
+            XCTAssertEqual(menu.recorder.state, .recording)
+            XCTAssertTrue(presenter.presented.isEmpty)
+            XCTAssertFalse(menu.recorder.recordingNotices.isConfirmed(.automaticRecording))
+            try await menu.stop()
+        }
+    }
+
+    @MainActor
     private final class MenuMeetingContext {
         let controller: CalendarMeetingAutomationController
         let recorder: AudioRecorderViewModel
@@ -29476,6 +29626,7 @@ extension TypeWhisperIntegrationTests {
         var starts = 0
         var failsNextStart = false
         var hasEnded = false
+        fileprivate let notifications = MeetingRuntimeNotifications(authorization: .authorized)
     }
 
     @MainActor
@@ -29571,7 +29722,7 @@ extension TypeWhisperIntegrationTests {
             audioCollectorFactory: { MeetingRuntimeAudioCollector() },
             cameraCollectorFactory: { MeetingRuntimeCameraCollector() },
             browserResolverFactory: { MeetingRuntimeBrowserResolver() },
-            notificationServiceFactory: { MeetingRuntimeNotifications(authorization: .denied) },
+            notificationServiceFactory: { clock.notifications },
             linkOpener: { clock.openedLinks.append($0) },
             calendarAuthorizationProvider: { authorization },
             premiumAccessProvider: { hasPremium }, nowProvider: { clock.now }
@@ -29589,6 +29740,11 @@ extension TypeWhisperIntegrationTests {
     }
 
     @MainActor
+    func testConfirmedSoloCalendarEventWaitsForTheNotice() async throws {
+        try await exerciseMeetingNotificationHandoff(joinBeforeConsent: true, showsNotice: true)
+    }
+
+    @MainActor
     func testUpcomingNotificationAcceptanceRemovesBannerBeforeJoining() async throws {
         try await exerciseMeetingNotificationHandoff(joinBeforeConsent: false)
     }
@@ -29600,7 +29756,7 @@ extension TypeWhisperIntegrationTests {
 
     @MainActor
     private func exerciseMeetingNotificationHandoff(
-        joinBeforeConsent: Bool, refreshOtherEvents: Bool = false
+        joinBeforeConsent: Bool, refreshOtherEvents: Bool = false, showsNotice: Bool = false
     ) async throws {
         let directory = try TestSupport.makeTemporaryDirectory()
         let suite = "MeetingSoloConsent-\(UUID().uuidString)"
@@ -29698,7 +29854,15 @@ extension TypeWhisperIntegrationTests {
             if refreshOtherEvents {
                 await events.replace([privateBlock, laterMeeting])
             }
+            let presenter = MeetingRecordingNoticePresenterDouble()
+            if showsNotice { recorder.recordingNotices.presenter = presenter }
             notifications.respond(.armStart(privateBlock.occurrenceDigest))
+            if showsNotice {
+                try await presenter.waitForNotices(1)
+                XCTAssertEqual(presenter.presented, [.record])
+                XCTAssertNil(countdown.presentation, "The recording waits for the answer")
+                presenter.answer(true)
+            }
             for _ in 0..<100 where countdown.presentation?.kind.isStart != true {
                 try await Task.sleep(for: .milliseconds(10))
             }
