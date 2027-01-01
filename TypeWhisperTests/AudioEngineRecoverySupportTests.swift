@@ -5722,6 +5722,29 @@ final class PreparedInputStartFallbackTests: XCTestCase {
         XCTAssertTrue(areTornDown)
     }
 
+    func testStoppedRecordingWithoutAudioCountsAgainstItsPreparedInputOnlyIfNoneArrivesInTheGrace() async throws {
+        for audioArrives in [true, false] {
+            let service = makeService(EngineStarts([.success]), timeouts: .init(prepared: 30, cold: 30))
+            let isPrepared = await prepare(service)
+            XCTAssertTrue(isPrepared)
+            try await service.startRecordingAsync()
+            try await Task.sleep(for: .milliseconds(1100))
+
+            async let stopped = service.stopRecording(
+                policy: .finalizeShortSpeech(maxExtraCapture: audioArrives ? 10 : 0.06)
+            )
+            if audioArrives {
+                try await Task.sleep(for: .milliseconds(200))
+                service.testingProcessConvertedSamples(Array(repeating: 0.1, count: 1_600))
+            }
+            let samples = await stopped
+
+            XCTAssertEqual(samples.isEmpty, !audioArrives)
+            let isPreparedAgain = await prepare(service)
+            XCTAssertEqual(isPreparedAgain, audioArrives)
+        }
+    }
+
     /// The UID is gone while the device is unplugged, and it is the same once it is back.
     func testInputUnpluggedWhileItFailsIsStillRecognizedAfterReconnecting() async throws {
         for hangs in [true, false] {
@@ -5827,7 +5850,7 @@ final class PreparedInputStartFallbackTests: XCTestCase {
         try await service.startRecordingAsync()
         service.testingProcessConvertedSamples([0.1, 0.2])
         gate.open()
-        try await Task.sleep(for: .milliseconds(300))
+        await service.testingWaitForRecovery()
 
         XCTAssertTrue(service.isRecording)
         XCTAssertNil(service.recoveryError)

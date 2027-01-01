@@ -2968,7 +2968,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             startupConfigurationChangeGuard = nil
             return capture
         }
-        endFirstAudioWatch()
+        let silentPreparedInput = endFirstAudioWatch()
         setLastStopUsedVoiceProcessing(capture.engine.map(engineUsesVoiceProcessing) ?? false)
         guard capture.inputCaptureSession != nil || capture.engine != nil else {
             setRecordingActive(false)
@@ -2982,6 +2982,9 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         // The recording stays active through the short-speech grace and the release tail, so
         // the audio still arriving goes into the recording and never into the pre-roll ring.
         await captureAudioAfterStopRequest(policy: policy)
+        if let silentPreparedInput, !hasReceivedFirstAudio {
+            disablePreparation(for: silentPreparedInput, reason: "its recording ended without audio")
+        }
         setRecordingActive(false)
         if let inputCaptureSession = capture.inputCaptureSession {
             recoveryCoordinator.transitionToIdle()
@@ -3273,15 +3276,16 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         )
     }
 
-    private func endFirstAudioWatch() {
+    /// Returns the prepared input of a recording that is stopped after a while without audio. The
+    /// stop still waits for audio, so only its end shows whether the input stayed silent.
+    private func endFirstAudioWatch() -> PreparedInputID? {
         let watch = firstAudioWatch.withLock { watch in
             defer { watch = nil }
             return watch
         }
-        guard let watch, let preparedInput = watch.preparedInput,
-              DispatchTime.now() >= watch.armedAt + Self.minimumSilenceForPreparedInputFailure,
-              !hasReceivedFirstAudio else { return }
-        disablePreparation(for: preparedInput, reason: "its recording ended without audio")
+        guard let watch,
+              DispatchTime.now() >= watch.armedAt + Self.minimumSilenceForPreparedInputFailure else { return nil }
+        return watch.preparedInput
     }
 
     private func handleRecoveryFailure(_ failure: AudioEngineRecoveryFailure) {
@@ -5332,6 +5336,15 @@ extension AudioRecordingService {
         await withCheckedContinuation { continuation in
             recordingStartQueue.asyncAfter(deadline: .now() + 0.01) {
                 continuation.resume()
+            }
+        }
+    }
+
+    /// Waits until the recovery that is running and the failure it reports are done.
+    func testingWaitForRecovery() async {
+        await withCheckedContinuation { continuation in
+            recoveryQueue.async { [recordingStartQueue] in
+                recordingStartQueue.async { continuation.resume() }
             }
         }
     }
