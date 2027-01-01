@@ -360,6 +360,8 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         var requiresExternalCredentials = true
         var unavailableReason: String?
         var restoreMakesAvailable = false
+        nonisolated(unsafe) private var _currentSettingsActivity: PluginSettingsActivity?
+        nonisolated(unsafe) private var _activityReadCount = 0
         nonisolated(unsafe) private var _lastSystemPrompt: String?
         nonisolated(unsafe) private var _lastUserText: String?
         nonisolated(unsafe) private var _lastRequestedModel: String?
@@ -397,6 +399,20 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             requestLock.withLock { _processCallCount }
         }
 
+        var activityReadCount: Int {
+            requestLock.withLock { _activityReadCount }
+        }
+
+        var currentSettingsActivity: PluginSettingsActivity? {
+            get {
+                requestLock.withLock {
+                    _activityReadCount += 1
+                    return _currentSettingsActivity
+                }
+            }
+            set { requestLock.withLock { _currentSettingsActivity = newValue } }
+        }
+
         var queuedProcessOutcomes: [ProcessOutcome] {
             get { requestLock.withLock { _queuedProcessOutcomes } }
             set { requestLock.withLock { _queuedProcessOutcomes = newValue } }
@@ -413,7 +429,6 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         var providerLegacyAliases: [String] { configuredProviderLegacyAliases }
         var isAvailable: Bool { available }
         var supportedModels: [PluginModelInfo] { models }
-        var currentSettingsActivity: PluginSettingsActivity? { nil }
 
         func process(systemPrompt: String, userText: String, model: String?) async throws -> String {
             try await resolveProcessOutcome(
@@ -20145,6 +20160,65 @@ final class TypeWhisperIntegrationTests: XCTestCase {
 
         XCTAssertEqual(result, "processed")
         XCTAssertEqual(plugin.restoreCount, 1)
+    }
+
+    /// The Local LLM (MLX) plugin loads the model a second time when it is asked again, and drops
+    /// the first result.
+    @MainActor
+    func testPromptProcessingWaitsForALocalModelThatLoadsAlready() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        let previousManager = PluginManager.shared
+        defer {
+            PluginManager.shared = previousManager
+            TestSupport.remove(appSupportDirectory)
+        }
+        PluginManager.shared = PluginManager(appSupportDirectory: appSupportDirectory)
+
+        let plugin = MockLLMProviderPlugin()
+        plugin.available = false
+        plugin.configuredProviderName = "Local LLM (MLX)"
+        plugin.requiresExternalCredentials = false
+        PluginManager.shared.loadedPlugins = [
+            LoadedPlugin(
+                manifest: PluginManifest(
+                    id: "com.typewhisper.mock.local-llm",
+                    name: "Mock Local LLM",
+                    version: "1.0.0",
+                    principalClass: "APIRouterMockLLMProviderPlugin"
+                ),
+                instance: plugin,
+                bundle: Bundle.main,
+                sourceURL: appSupportDirectory,
+                isEnabled: true
+            )
+        ]
+        let service = PromptProcessingService()
+
+        // A load that failed is started again.
+        plugin.currentSettingsActivity = PluginSettingsActivity(message: "Out of memory", isError: true)
+        plugin.restoreMakesAvailable = true
+        _ = try await service.process(prompt: "Fix grammar", text: "hello world", providerOverride: "Local LLM (MLX)")
+        XCTAssertEqual(plugin.restoreCount, 1)
+
+        plugin.available = false
+        plugin.currentSettingsActivity = PluginSettingsActivity(message: "Preparing model")
+        let readsBefore = plugin.activityReadCount
+        let request = Task {
+            try await service.process(prompt: "Fix grammar", text: "hello world", providerOverride: "Local LLM (MLX)")
+        }
+        // The second look comes from the wait, so the request has decided against a new load by then.
+        for _ in 0..<500 where plugin.activityReadCount < readsBefore + 2 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertGreaterThanOrEqual(plugin.activityReadCount, readsBefore + 2)
+        XCTAssertEqual(plugin.restoreCount, 1)
+        XCTAssertEqual(plugin.processCallCount, 1)
+        plugin.currentSettingsActivity = nil
+        plugin.available = true
+        let result = try await request.value
+        XCTAssertEqual(result, "processed")
+        XCTAssertEqual(plugin.restoreCount, 1)
+        XCTAssertEqual(plugin.processCallCount, 2)
     }
 
     @MainActor
