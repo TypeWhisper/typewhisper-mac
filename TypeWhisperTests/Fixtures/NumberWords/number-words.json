@@ -466,5 +466,7 @@
   {"languages": ["en"], "text": "factor in twenty minus twenty six", "expected": "factor in twenty minus twenty six"},
   {"languages": ["en"], "text": "at two minus ten", "expected": "at two minus ten"},
   {"languages": ["de"], "text": "um acht Uhr fünf und zwanzig", "expected": "um 8:25 Uhr"},
-  {"languages": ["de"], "text": "um acht Uhr fünf und zwanzig Gäste", "expected": "um 8 Uhr 25 Gäste", "expectedFromTen": "um acht Uhr 25 Gäste"}
+  {"languages": ["de"], "text": "um acht Uhr fünf und zwanzig Gäste", "expected": "um 8 Uhr 25 Gäste", "expectedFromTen": "um acht Uhr 25 Gäste"},
+  {"languages": ["de"], "text": "Code tausend zwei drei vier 555", "expected": "Code 1002 3 4 555"},
+  {"languages": ["de"], "text": "um zwölf Uhr fünf\nund zwanzig Gäste", "expected": "um 12:05 Uhr\nund 20 Gäste"}
 ]

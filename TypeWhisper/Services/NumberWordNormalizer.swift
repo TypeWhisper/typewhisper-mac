@@ -450,6 +450,8 @@ enum NumberWordNormalizer {
                 && (isScale || !text.contains(where: { $0 == "-" || $0 == "\u{2011}" }))
         }
 
+        // "555 one two three four" is a phone number.
+        let isCode = run.count > 2 || run.contains { $0.words.kind == .digitSequence }
         if isScale, start > 0 {
             // "17Tausend", "die 17. Million" and "17.Million"
             if tokens[start - 1].isDigit { return true }
@@ -459,8 +461,7 @@ enum NumberWordNormalizer {
                !separator.contains(where: \.isNewline) {
                 return true
             }
-        } else if run.count > 2 || run.contains(where: { $0.words.kind == .digitSequence }) {
-            // "555 one two three four" is a phone number.
+        } else if isCode {
             return false
         }
 
@@ -474,7 +475,7 @@ enum NumberWordNormalizer {
         }
         let end = run[run.count - 1].endIndex
         // "December twenty 2026" and "the fifth 10 minute call"
-        return around.month == nil && !run[run.count - 1].words.isOrdinal
+        return !isCode && around.month == nil && !run[run.count - 1].words.isOrdinal
             && isGap(end) && tokens.indices.contains(end + 1) && tokens[end + 1].isDigit
     }
 
@@ -664,6 +665,7 @@ enum NumberWordNormalizer {
         var end = index + 5
         // "acht Uhr fünf und zwanzig"
         if end + 3 < tokens.count, isWordConnector(tokens[end].text), isWordConnector(tokens[end + 2].text),
+           !(tokens[end].text + tokens[end + 2].text).contains(where: \.isNewline),
            tokens[end + 1].isWord, tokens[end + 3].isWord, word(at: end + 1) == "und",
            let number = wordParser.parse((0...2).map { word(at: index + 4 + 2 * $0) }), number.consumedWords == 3 {
             minute = number.magnitude
