@@ -456,6 +456,13 @@ struct AppStorePremiumBenefitsList: View {
                     de: "Wiederholt fehlgeschlagene Diktate mit einer zweiten Engine und kann sie parallel starten, wenn die primäre Engine langsam ist."
                 )
             ),
+            Benefit(
+                id: PremiumSupport.identifier,
+                systemImage: PremiumSupport.icon,
+                accent: PremiumSupport.accent,
+                title: PremiumSupport.title,
+                detail: PremiumSupport.description
+            ),
         ]
     }
 
