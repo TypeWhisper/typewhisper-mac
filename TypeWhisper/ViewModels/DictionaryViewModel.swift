@@ -322,6 +322,8 @@ class DictionaryViewModel: ObservableObject {
 
     private let dictionaryService: DictionaryService
     private let licenseService: LicenseService?
+    private let premiumAccountService: PremiumAccountService?
+    private var hadPremiumAccess = false
     private let termPackRegistryService: TermPackRegistryService?
     private let localTermPackStore: LocalTermPackStore?
     private let defaults: UserDefaults
@@ -446,12 +448,22 @@ class DictionaryViewModel: ObservableObject {
             return Float(value)
         }
     }
-    var hasCommercialLicense: Bool { licenseService?.hasCommercialLicense ?? false }
+    /// Industry packs need a Commercial license or an active Premium account.
+    var hasPremiumAccess: Bool {
+        CalendarMeetingPremiumAccess.isGranted(
+            hasCommercialLicense: licenseService?.hasCommercialLicense ?? false,
+            hasPremiumEntitlement: premiumAccountService?.hasPremiumEntitlement ?? false
+        )
+    }
     var visibleBuiltInPacks: [TermPack] {
-        TermPack.allPacks.filter { !$0.requiresCommercialLicense || hasCommercialLicense }
+        TermPack.allPacks.filter(isPackVisible)
     }
     var visibleCommunityPacks: [TermPack] {
-        registryCommunityPacks.filter(canUsePack)
+        registryCommunityPacks.filter(isPackVisible)
+    }
+    /// A pack that is still on after access ended stays listed, so it can be turned off.
+    private func isPackVisible(_ pack: TermPack) -> Bool {
+        canUsePack(pack) || isPackActivated(pack)
     }
     /// Imported local packs; empty when this view model has no local pack store.
     var visibleLocalPacks: [TermPack] {
@@ -459,7 +471,7 @@ class DictionaryViewModel: ObservableObject {
     }
     var supportsLocalTermPacks: Bool { localTermPackStore != nil }
 
-    /// Every loaded registry pack, including commercial packs this license cannot use.
+    /// Every loaded registry pack, including industry packs that need Premium access.
     private var registryCommunityPacks: [TermPack] {
         (termPackRegistryService ?? TermPackRegistryService.shared)?.communityPacks ?? []
     }
@@ -467,6 +479,7 @@ class DictionaryViewModel: ObservableObject {
     init(
         dictionaryService: DictionaryService,
         licenseService: LicenseService? = nil,
+        premiumAccountService: PremiumAccountService? = nil,
         termPackRegistryService: TermPackRegistryService? = nil,
         localTermPackStore: LocalTermPackStore? = nil,
         defaults: UserDefaults = .standard,
@@ -477,6 +490,7 @@ class DictionaryViewModel: ObservableObject {
     ) {
         self.dictionaryService = dictionaryService
         self.licenseService = licenseService
+        self.premiumAccountService = premiumAccountService
         self.termPackRegistryService = termPackRegistryService
         self.localTermPackStore = localTermPackStore
         self.defaults = defaults
@@ -490,7 +504,8 @@ class DictionaryViewModel: ObservableObject {
         loadActivatedPackStates()
         loadInactivePackEntryOverrides()
         migratePackTermsToPreciseBoosting()
-        reconcileCommercialPackAccess()
+        hadPremiumAccess = hasPremiumAccess
+        applySelectedIndustryPresetIfAllowed()
         setupBindings()
     }
 
@@ -507,8 +522,15 @@ class DictionaryViewModel: ObservableObject {
             .dropFirst()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                self?.reconcileCommercialPackAccess()
-                self?.objectWillChange.send()
+                self?.premiumAccessMayHaveChanged()
+            }
+            .store(in: &cancellables)
+
+        // Covers signing in and out as well as an entitlement that expires while the app runs.
+        premiumAccountService?.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.premiumAccessMayHaveChanged()
             }
             .store(in: &cancellables)
 
@@ -518,11 +540,7 @@ class DictionaryViewModel: ObservableObject {
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] _ in
                     guard let self else { return }
-                    if self.hasCommercialLicense {
-                        self.applyIndustryPreset(IndustryPreset.selected())
-                    } else {
-                        self.reconcileCommercialPackAccess()
-                    }
+                    self.applySelectedIndustryPresetIfAllowed()
                     self.objectWillChange.send()
                 }
                 .store(in: &cancellables)
@@ -1155,11 +1173,6 @@ class DictionaryViewModel: ObservableObject {
     }
 
     func togglePack(_ pack: TermPack) {
-        guard canUsePack(pack) else {
-            error = String(localized: "This industry term pack requires an active commercial license.")
-            return
-        }
-
         if isPackActivated(pack) {
             deactivatePack(pack)
         } else {
@@ -1172,7 +1185,7 @@ class DictionaryViewModel: ObservableObject {
 
     func activatePack(_ pack: TermPack) {
         guard canUsePack(pack) else {
-            error = String(localized: "This industry term pack requires an active commercial license.")
+            error = String(localized: "This industry term pack requires a commercial license or an active Premium account.")
             return
         }
         // Built-in and registry packs keep their IDs; a local pack never takes one over.
@@ -1203,14 +1216,15 @@ class DictionaryViewModel: ObservableObject {
     }
 
     func updatePack(_ pack: TermPack) {
-        guard isPackActivated(pack) else { return }
+        guard isPackActivated(pack), canUsePack(pack) else { return }
         var nextStates = activatedPackStates
         nextStates[pack.id] = makeActivatedState(for: pack)
         reconcileActivatedPacks(from: activatedPackStates, to: nextStates)
     }
 
     func hasUpdate(for pack: TermPack) -> Bool {
-        guard let state = activatedState(for: pack),
+        guard canUsePack(pack),
+              let state = activatedState(for: pack),
               let installedVersion = state.installedVersion,
               let packVersion = pack.version else { return false }
         return TermPackRegistryService.compareVersions(packVersion, installedVersion) == .orderedDescending
@@ -1220,7 +1234,7 @@ class DictionaryViewModel: ObservableObject {
         defaults.set(preset.rawValue, forKey: UserDefaultsKeys.selectedIndustryPreset)
 
         guard let packID = preset.termPackID,
-              hasCommercialLicense,
+              hasPremiumAccess,
               let pack = resolvePack(id: packID),
               !isPackActivated(pack) else {
             return
@@ -1230,21 +1244,21 @@ class DictionaryViewModel: ObservableObject {
     }
 
     func canUsePack(_ pack: TermPack) -> Bool {
-        !pack.requiresCommercialLicense || hasCommercialLicense
+        !pack.requiresCommercialLicense || hasPremiumAccess
     }
 
-    private func reconcileCommercialPackAccess() {
-        if hasCommercialLicense {
-            applyIndustryPreset(IndustryPreset.selected())
-            return
-        }
+    private func premiumAccessMayHaveChanged() {
+        guard hasPremiumAccess != hadPremiumAccess else { return }
+        hadPremiumAccess = hasPremiumAccess
+        applySelectedIndustryPresetIfAllowed()
+        objectWillChange.send()
+    }
 
-        let allowedStates = activatedPackStates.filter { packID, state in
-            state.requiresCommercialLicense != true && !Self.industryPackIDs.contains(packID)
-        }
-
-        guard allowedStates.count != activatedPackStates.count else { return }
-        reconcileActivatedPacks(from: activatedPackStates, to: allowedStates)
+    /// Turns on the pack of the selected industry. Without access nothing changes: packs that are
+    /// already on keep their entries, they only get no updates.
+    private func applySelectedIndustryPresetIfAllowed() {
+        guard hasPremiumAccess else { return }
+        applyIndustryPreset(IndustryPreset.selected())
     }
 
     /// Registry IDs of the commercial industry packs, known even before the registry loads.

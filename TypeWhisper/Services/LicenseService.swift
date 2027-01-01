@@ -260,7 +260,7 @@ final class LicenseService: ObservableObject {
     var needsWelcomeSheet: Bool { false }
     var shouldShowReminder: Bool { false }
     var requiresCommercialLicense: Bool { false }
-    var shouldShowWorkUsagePrompt: Bool { false }
+    func shouldShowWorkUsagePrompt(hasPremiumEntitlement: Bool) -> Bool { false }
     #else
     var needsWelcomeSheet: Bool {
         !isLicenseManaged && !defaults.bool(forKey: UserDefaultsKeys.welcomeSheetShown)
@@ -274,8 +274,9 @@ final class LicenseService: ObservableObject {
         usageIntent != .personalOSS
     }
 
-    var shouldShowWorkUsagePrompt: Bool {
-        !isLicenseManaged && usageIntent == .personalOSS && licenseStatus != .active
+    /// An active Premium account keeps the licensing card on Home away, like a Commercial license.
+    func shouldShowWorkUsagePrompt(hasPremiumEntitlement: Bool) -> Bool {
+        !isLicenseManaged && usageIntent == .personalOSS && licenseStatus != .active && !hasPremiumEntitlement
     }
     #endif
 

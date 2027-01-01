@@ -16,7 +16,7 @@ final class PostUpdatePromptCoordinatorTests: XCTestCase {
         )
         XCTAssertFalse(license.needsWelcomeSheet)
         XCTAssertFalse(license.shouldShowReminder)
-        XCTAssertFalse(license.shouldShowWorkUsagePrompt)
+        XCTAssertFalse(license.shouldShowWorkUsagePrompt(hasPremiumEntitlement: false))
         XCTAssertFalse(coordinator.shouldPresentPrompt)
         XCTAssertNil(coordinator.activeSheetRoute)
     }
@@ -194,6 +194,55 @@ final class PostUpdatePromptCoordinatorTests: XCTestCase {
         )
 
         XCTAssertFalse(coordinator.shouldPresentPrompt)
+    }
+
+    /// Without a license, an active Premium account keeps the prompt away for private and work
+    /// use. After signing out it is due again, as for everyone without a license.
+    func testActivePremiumAccountSuppressesPrompt() throws {
+        for intent in [UsageIntent.personalOSS, .workSolo] {
+            let (defaults, suiteName) = try makeIsolatedDefaults()
+            defer { defaults.removePersistentDomain(forName: suiteName) }
+            defaults.set(true, forKey: UserDefaultsKeys.welcomeSheetShown)
+            defaults.set("1.2.9+99@stable", forKey: UserDefaultsKeys.lastSeenReleaseFingerprint)
+            let license = LicenseService(defaults: defaults)
+            license.usageIntent = intent
+            let account = PremiumAccountService(
+                defaults: defaults, keychainService: suiteName, isSignedInOverride: false, automaticallyRefresh: false
+            )
+            let coordinator = PostUpdatePromptCoordinator(
+                defaults: defaults,
+                licenseService: license,
+                premiumAccountService: account,
+                currentReleaseFingerprint: "1.3.0+123@stable"
+            )
+
+            XCTAssertTrue(coordinator.shouldPresentPrompt, "\(intent)")
+            account.prepareScreenshotFixture(hasPremiumAccess: true)
+            XCTAssertFalse(coordinator.shouldPresentPrompt, "\(intent)")
+            XCTAssertNil(coordinator.activeSheetRoute)
+            account.prepareScreenshotFixture(hasPremiumAccess: false)
+            XCTAssertTrue(coordinator.shouldPresentPrompt, "\(intent)")
+        }
+    }
+
+    /// The licensing card on Home follows the Premium account and returns after signing out.
+    func testActivePremiumAccountHidesWorkUsageCard() throws {
+        let (defaults, suiteName) = try makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let license = LicenseService(defaults: defaults)
+        license.usageIntent = .personalOSS
+        let account = PremiumAccountService(
+            defaults: defaults, keychainService: suiteName, isSignedInOverride: false, automaticallyRefresh: false
+        )
+        func isCardDue() -> Bool {
+            license.shouldShowWorkUsagePrompt(hasPremiumEntitlement: account.hasPremiumEntitlement)
+        }
+
+        XCTAssertTrue(isCardDue())
+        account.prepareScreenshotFixture(hasPremiumAccess: true)
+        XCTAssertFalse(isCardDue())
+        account.prepareScreenshotFixture(hasPremiumAccess: false)
+        XCTAssertTrue(isCardDue())
     }
 
     func testActiveSupporterSuppressesPrompt() throws {
