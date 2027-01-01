@@ -3,6 +3,7 @@ import AVFoundation
 import Carbon.HIToolbox
 import Combine
 import CoreAudio
+import CryptoKit
 import Foundation
 import os
 import Security
@@ -12545,6 +12546,112 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(returnCount, 1)
     }
 
+    /// Learning from corrections opens with a Commercial license or an active Premium account.
+    /// When the account's access ends, it locks and keeps what it has learned.
+    @MainActor
+    func testCorrectionLearningAcceptsACommercialLicenseOrAnActivePremiumAccount() throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        let suite = "CorrectionLearningAccess-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let learningKey = UserDefaultsKeys.targetAppCorrectionLearningEnabled
+        let originalLearning = UserDefaults.standard.object(forKey: learningKey)
+        defer {
+            Self.restoreUserDefault(originalLearning, forKey: learningKey)
+            defaults.removePersistentDomain(forName: suite)
+            TestSupport.remove(directory)
+        }
+        UserDefaults.standard.set(true, forKey: learningKey)
+
+        let license = LicenseService(defaults: defaults, keychainServiceName: suite)
+        let privateKey = P256.Signing.PrivateKey()
+        func makeAccount(expiresAt: Date? = nil, hasEntitlement: Bool = true) throws -> PremiumAccountService {
+            defaults.set(
+                hasEntitlement ? try Self.signedPremiumEntitlementData(privateKey: privateKey, expiresAt: expiresAt) : nil,
+                forKey: "premium.account.cachedEntitlement"
+            )
+            return PremiumAccountService(
+                defaults: defaults,
+                keychainService: suite,
+                entitlementPublicKeyBase64: privateKey.publicKey.rawRepresentation.base64EncodedString(),
+                isSignedInOverride: hasEntitlement,
+                automaticallyRefresh: false
+            )
+        }
+        func makeContext(_ account: PremiumAccountService) -> DictationContext {
+            Self.makeDictationContext(
+                appSupportDirectory: directory,
+                licenseService: license,
+                premiumAccountService: account
+            )
+        }
+
+        let withoutAccount = makeContext(try makeAccount(hasEntitlement: false))
+        license.licenseStatus = .unlicensed
+        XCTAssertEqual(withoutAccount.dictationViewModel.correctionLearningAvailability, .requiresLicense)
+        license.licenseStatus = .active
+        XCTAssertEqual(withoutAccount.dictationViewModel.correctionLearningAvailability, .available)
+
+        let account = try makeAccount()
+        XCTAssertTrue(account.hasPremiumEntitlement)
+        let withAccount = makeContext(account)
+        XCTAssertEqual(withAccount.dictationViewModel.correctionLearningAvailability, .available, "Both")
+        license.licenseStatus = .unlicensed
+        XCTAssertEqual(withAccount.dictationViewModel.correctionLearningAvailability, .available, "Account only")
+
+        UserDefaults.standard.set(false, forKey: learningKey)
+        XCTAssertEqual(withAccount.dictationViewModel.correctionLearningAvailability, .turnedOff)
+        UserDefaults.standard.set(true, forKey: learningKey)
+
+        withAccount.dictionaryService.learnCorrection(original: "Kubernetis", replacement: "Kubernetes")
+        XCTAssertEqual(withAccount.dictionaryService.correctionsCount, 1)
+        account.signOut()
+        XCTAssertEqual(withAccount.dictationViewModel.correctionLearningAvailability, .requiresLicense)
+        XCTAssertEqual(withAccount.dictionaryService.correctionsCount, 1, "Signing out keeps learned corrections")
+
+        // Already expired, so the result does not depend on how long the setup takes.
+        let expired = try makeAccount(expiresAt: Date().addingTimeInterval(-1))
+        XCTAssertNotNil(expired.signedEntitlement, "The account still holds its verified, expired entitlement")
+        let withExpiredAccount = makeContext(expired)
+        XCTAssertEqual(withExpiredAccount.dictationViewModel.correctionLearningAvailability, .requiresLicense)
+        XCTAssertEqual(
+            withExpiredAccount.dictionaryService.correctionsCount, 1, "An expired account keeps learned corrections"
+        )
+    }
+
+    private static func signedPremiumEntitlementData(
+        privateKey: P256.Signing.PrivateKey,
+        expiresAt: Date?
+    ) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            var container = encoder.singleValueContainer()
+            try container.encode(formatter.string(from: date))
+        }
+        func entitlement(signature: String?) -> CrossDevicePremiumEntitlement {
+            CrossDevicePremiumEntitlement(
+                status: "active",
+                tier: "individual",
+                source: "storeKit",
+                isLifetime: expiresAt == nil,
+                expiresAt: expiresAt,
+                deviceLimit: 3,
+                verifiedAt: Date(timeIntervalSince1970: 1_800_000_000),
+                signature: signature
+            )
+        }
+        func base64URL(_ data: Data) -> String {
+            data.base64EncodedString()
+                .replacingOccurrences(of: "+", with: "-")
+                .replacingOccurrences(of: "/", with: "_")
+                .replacingOccurrences(of: "=", with: "")
+        }
+        let payload = try encoder.encode(entitlement(signature: nil).signedClaims)
+        let signature = try privateKey.signature(for: payload).rawRepresentation
+        return try encoder.encode(entitlement(signature: "\(base64URL(payload)).\(base64URL(signature))"))
+    }
+
     /// Correct Last Dictation edits the dictation that was just inserted: History, the API
     /// session, Read Back and the clipboard follow the correction, and the target app is not
     /// changed again. A new recording closes the editor, which has the keyboard focus.
@@ -12619,7 +12726,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(context.recentTranscriptionStore.sessionEntries.first?.finalText, corrected)
         XCTAssertEqual(clipboard.string(forType: .string), corrected)
         XCTAssertEqual(pasteCount, 1, "The text in the target app is not changed")
-        // This context has no Commercial license, so the correction does not reach the Dictionary.
+        // This context has no Commercial license or Premium account, so the correction does not reach the Dictionary.
         XCTAssertEqual(presenter.confirmations.first?.learning, .requiresLicense)
         XCTAssertEqual(context.dictionaryService.correctionsCount, 0)
 
@@ -18494,6 +18601,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         audioRecordingInputActivator: AudioInputDeviceActivating = AudioInputDeviceActivationGuard(),
         audioRecordingRecoveryAudioStore: DictationRecoveryAudioStore = DictationRecoveryAudioStore(),
         licenseService: LicenseService? = nil,
+        premiumAccountService: PremiumAccountService? = nil,
         workflowTextProcessingService: WorkflowTextProcessingService? = nil,
         transcriptionDeadline: TimeInterval? = nil,
         accessibilityAnnouncementService: AccessibilityAnnouncementService? = nil,
@@ -18615,6 +18723,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             audioDuckingService: audioDuckingService,
             dictionaryService: dictionaryService,
             licenseService: licenseService,
+            premiumAccountService: premiumAccountService,
             targetAppCorrectionLearningService: targetAppCorrectionLearningService,
             snippetService: snippetService,
             soundService: soundService,

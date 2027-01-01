@@ -78221,46 +78221,6 @@
         }
       }
     },
-    "premium.hub.status.commercialRequired" : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Требуется коммерческая лицензия"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Commercial-Lizenz nötig"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Commercial license required"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se necesita una licencia comercial"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Commercialライセンスが必要"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "需要商业许可证"
-          }
-        }
-      }
-    },
     "premium.hub.status.accountRequired" : {
       "localizations" : {
         "ru" : {
@@ -79426,37 +79386,37 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Для обучения на исправлениях требуется активная коммерческая лицензия."
+            "value" : "Для обучения на исправлениях требуется коммерческая лицензия или активная учётная запись Premium."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das Lernen aus Korrekturen benötigt eine aktive Commercial-Lizenz."
+            "value" : "Das Lernen aus Korrekturen benötigt eine Commercial-Lizenz oder ein aktives Premium-Konto."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Learning from corrections requires an active Commercial license."
+            "value" : "Learning from corrections requires a Commercial license or an active Premium account."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aprender de las correcciones requiere una licencia comercial activa."
+            "value" : "Aprender de las correcciones requiere una licencia comercial o una cuenta Premium activa."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "修正からの学習には有効なCommercialライセンスが必要です。"
+            "value" : "修正からの学習にはCommercialライセンスまたは有効なPremiumアカウントが必要です。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "从修正中学习需要有效的商业许可证。"
+            "value" : "从修正中学习需要商业许可证或有效的高级版账户。"
           }
         }
       }
