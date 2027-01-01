@@ -1,3 +1,4 @@
+import AVFoundation
 import Combine
 import Speech
 import SwiftUI
@@ -2686,6 +2687,52 @@ final class PluginDictionaryGuardTests: XCTestCase {
             finished.fulfill()
         }
         await fulfillment(of: [finished], timeout: 5)
+    }
+
+    @available(macOS 26, *)
+    func testSpeechAnalyzerInputRangesCoverAllSamplesInOrder() {
+        let limit = SpeechAnalyzerPlugin.maxInputSampleCount
+        XCTAssertEqual(SpeechAnalyzerPlugin.inputRanges(sampleCount: 0), [])
+        XCTAssertEqual(SpeechAnalyzerPlugin.inputRanges(sampleCount: 1), [0..<1])
+        XCTAssertEqual(SpeechAnalyzerPlugin.inputRanges(sampleCount: limit), [0..<limit])
+        XCTAssertEqual(
+            SpeechAnalyzerPlugin.inputRanges(sampleCount: 2 * limit + 1),
+            [0..<limit, limit..<(2 * limit), (2 * limit)..<(2 * limit + 1)]
+        )
+    }
+
+    /// SpeechAnalyzer transcribed only the end of a buffer longer than about 2.5 minutes (#2370).
+    @available(macOS 26, *)
+    func testSpeechAnalyzerGetsALongRecordingInShortInputsWithoutLosingSamples() async throws {
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatInt16,
+            sampleRate: 16_000,
+            channels: 1,
+            interleaved: true
+        ))
+        // 170 s and a short rest. The values repeat only after 30,011 samples, so a part that is
+        // missing, doubled or in the wrong place shows.
+        let expected = (0..<(170 * 16_000 + 123)).map { Int16($0 % 30_011) }
+
+        var received: [Int16] = []
+        var lengths: [Int] = []
+        for await input in SpeechAnalyzerPlugin.analyzerInputs(
+            from: expected.map { Float($0) / 32_768 },
+            format: format
+        ) {
+            XCTAssertNil(input.bufferStartTime)
+            let buffer = input.buffer
+            let length = Int(buffer.frameLength)
+            lengths.append(length)
+            // Keeps the buffer alive while its samples are read.
+            try withExtendedLifetime(buffer) {
+                let channel = try XCTUnwrap(buffer.int16ChannelData)[0]
+                received.append(contentsOf: UnsafeBufferPointer(start: channel, count: length))
+            }
+        }
+
+        XCTAssertEqual(lengths, Array(repeating: 160_000, count: 17) + [123])
+        XCTAssertTrue(received == expected)
     }
 
     @available(macOS 26, *)
