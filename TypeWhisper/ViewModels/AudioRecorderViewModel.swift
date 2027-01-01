@@ -1016,9 +1016,13 @@ final class AudioRecorderViewModel: ObservableObject {
                     transcriptMetadata: nil
                 )
             } catch {
-                errorMessage = error.localizedDescription
+                showRecordingStartError(error)
             }
         }
+    }
+
+    func showRecordingStartError(_ error: Error) {
+        errorMessage = error.localizedDescription
     }
 
     func stopRecording() {

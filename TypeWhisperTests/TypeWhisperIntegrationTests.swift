@@ -29053,6 +29053,354 @@ extension TypeWhisperIntegrationTests {
     }
 
     @MainActor
+    func testMenuReadsTheCalendarOnlyWhenTurnedOnOrAlreadyAllowed() async throws {
+        let cases: [(mode: CalendarMeetingStartMode, access: CalendarMeetingCalendarAuthorization, shows: Bool)] = [
+            (.off, .fullAccess, false),
+            (.automatic, .notDetermined, false),
+            (.automatic, .denied, false),
+            (.reminder, .fullAccess, true),
+        ]
+        for (mode, access, shows) in cases {
+            try await withMenuMeeting(startMode: mode, authorization: access) { menu in
+                XCTAssertEqual(menu.controller.showsNextMeetingInMenu, shows, "\(mode) \(access)")
+                await menu.controller.testingRefresh()
+                XCTAssertEqual(menu.controller.upcomingMeetings.count, shows ? 1 : 0, "\(mode) \(access)")
+                XCTAssertEqual(menu.providersCreated(), mode == .off ? 0 : 1, "\(mode) \(access)")
+            }
+        }
+        // The first launch decided. Automation turned on later does not bring the section.
+        try await withMenuMeeting(startMode: .automatic, stored: false) { menu in
+            XCTAssertFalse(menu.controller.showsNextMeetingInMenu)
+        }
+        try await withMenuMeeting(startMode: .automatic, stored: true, hasPremium: false) { menu in
+            await menu.controller.testingRefresh()
+            XCTAssertTrue(menu.controller.upcomingMeetings.isEmpty)
+            XCTAssertEqual(menu.providersCreated(), 0)
+        }
+    }
+
+    @MainActor
+    func testMenuRecordsWithAutomationOff() async throws {
+        try await withMenuMeeting(startMode: .off) { menu in
+            menu.controller.setShowsNextMeetingInMenu(true)
+            await menu.controller.testingRefresh()
+            await menu.controller.testingRefresh()
+            XCTAssertFalse(menu.controller.isAutomationActive)
+            XCTAssertEqual(menu.providersCreated(), 1, "A new event store with every refresh asks for the next one")
+            let meeting = try XCTUnwrap(menu.controller.upcomingMeetings.first)
+
+            menu.controller.joinAndRecord(meeting)
+            menu.controller.joinAndRecord(meeting)
+            await menu.controller.testingAdvanceTime()
+            XCTAssertEqual(menu.recorder.state, .recording)
+            XCTAssertEqual(menu.controller.recordedMeeting?.id, meeting.id)
+            XCTAssertEqual(menu.openedLinks(), [meeting.joinLink?.url, meeting.joinLink?.url])
+            XCTAssertEqual(menu.starts(), 1)
+
+            await menu.controller.testingRefresh()
+            XCTAssertEqual(menu.recorder.state, .recording)
+            try await menu.stop()
+            XCTAssertNil(menu.controller.recordedMeeting)
+
+            menu.controller.setShowsNextMeetingInMenu(false)
+            await menu.controller.testingRefresh()
+            XCTAssertTrue(menu.controller.upcomingMeetings.isEmpty)
+        }
+    }
+
+    /// Automation notices the call the menu opened. The meeting is recorded already, and
+    /// after the user stops, the call that goes on is not recorded again.
+    @MainActor
+    func testRecordingFromMenuIsNotRecordedAgainByAutomation() async throws {
+        for inTwoCalendars in [false, true] {
+            try await withMenuMeeting(startMode: .automatic, inTwoCalendars: inTwoCalendars) { menu in
+                await menu.controller.testingRefresh()
+                let meeting = try XCTUnwrap(menu.controller.upcomingMeetings.first)
+                menu.controller.joinAndRecord(meeting)
+                await menu.controller.testingAdvanceTime()
+                XCTAssertEqual(menu.recorder.state, .recording)
+
+                await menu.activity(inCall: true)
+                await menu.advance(60)
+                XCTAssertNil(menu.countdown.presentation)
+                try await menu.stop()
+                for _ in 0..<6 {
+                    await menu.activity(inCall: true)
+                    await menu.advance(10)
+                    XCTAssertNil(menu.countdown.presentation)
+                }
+                XCTAssertEqual(menu.recorder.state, .idle)
+                XCTAssertEqual(menu.starts(), 1)
+            }
+        }
+    }
+
+    /// "Join Without Recording" holds for automation too, also when the user joins before
+    /// automation expects the call. The user can still record the meeting later.
+    @MainActor
+    func testJoiningWithoutRecordingKeepsAutomationFromRecording() async throws {
+        let cases: [(minutesEarly: Double, inTwoCalendars: Bool)] = [(0, false), (0, true), (12, false)]
+        for (minutesEarly, inTwoCalendars) in cases {
+            for joins in [true, false] {
+                try await withMenuMeeting(
+                    startMode: .automatic, inTwoCalendars: inTwoCalendars, minutesEarly: minutesEarly
+                ) { menu in
+                    menu.controller.setDetectAdHocMeetings(true)
+                    await menu.controller.testingRefresh()
+                    let meeting = try XCTUnwrap(menu.controller.upcomingMeetings.first)
+                    if joins {
+                        menu.controller.joinWithoutRecording(meeting)
+                        XCTAssertEqual(menu.openedLinks(), [meeting.joinLink?.url])
+                    }
+                    for _ in 0..<20 where menu.countdown.presentation == nil {
+                        await menu.activity(inCall: true)
+                        await menu.advance(10)
+                    }
+                    let name = "\(minutesEarly) \(inTwoCalendars) \(joins)"
+                    // Two copies are two candidates, so automation starts neither on its own.
+                    let expectsCountdown = !joins && !inTwoCalendars
+                    XCTAssertEqual(menu.countdown.presentation != nil, expectsCountdown, name)
+                    guard joins else { return }
+                    XCTAssertEqual(menu.starts(), 0, name)
+
+                    menu.controller.record(meeting)
+                    await menu.controller.testingAdvanceTime()
+                    XCTAssertEqual(menu.recorder.state, .recording, name)
+                    try await menu.stop()
+                }
+            }
+        }
+    }
+
+    /// The event names two calls. Only the one the menu opens may end the recording.
+    @MainActor
+    func testRecordingFromMenuStopsOnlyWithTheCallItOpened() async throws {
+        let cases: [(url: String, onlyInCopy: Bool, stops: Bool)] = [
+            ("https://zoom.us/j/123456789", false, true),
+            // The accepted event has no link, so the menu opens the one of its copy.
+            ("https://zoom.us/j/123456789", true, true),
+            ("https://acme.webex.com/meet/jane", false, false),
+        ]
+        for (url, onlyInCopy, stops) in cases {
+            try await withMenuMeeting(
+                startMode: .automatic, inTwoCalendars: onlyInCopy, onlyCopyHasLink: onlyInCopy,
+                url: url, notes: "https://zoom.us/j/123456789"
+            ) { menu in
+                menu.controller.setAutoStopEnabled(true)
+                await menu.controller.testingRefresh()
+                let meeting = try XCTUnwrap(menu.controller.upcomingMeetings.first)
+                XCTAssertEqual(meeting.joinLink?.url.absoluteString, url)
+                menu.controller.joinAndRecord(meeting)
+                await menu.controller.testingAdvanceTime()
+                await menu.activity(inCall: true)
+                await menu.advance(10)
+                await menu.activity(inCall: false)
+                await menu.advance(1)
+                XCTAssertEqual(menu.countdown.presentation?.kind == .autoStop, stops, url)
+                XCTAssertEqual(menu.recorder.state, .recording)
+                try await menu.stop()
+            }
+        }
+    }
+
+    @MainActor
+    func testRecordedMeetingOutlivesItsPlaceInTheCalendar() async throws {
+        try await withMenuMeeting(startMode: .off, stored: true) { menu in
+            await menu.controller.testingRefresh()
+            let meeting = try XCTUnwrap(menu.controller.upcomingMeetings.first)
+            menu.controller.joinAndRecord(meeting)
+            await menu.controller.testingAdvanceTime()
+            menu.clock.hasEnded = true
+            await menu.controller.testingRefresh()
+            XCTAssertTrue(menu.controller.upcomingMeetings.isEmpty)
+            XCTAssertEqual(menu.controller.recordedMeeting?.meeting, meeting)
+            try await menu.stop()
+            XCTAssertNil(menu.controller.recordedMeeting)
+        }
+    }
+
+    @MainActor
+    func testFailedRecordingFromMenuShowsTheErrorAndCanBeRepeated() async throws {
+        try await withMenuMeeting(startMode: .off, stored: true) { menu in
+            await menu.controller.testingRefresh()
+            let meeting = try XCTUnwrap(menu.controller.upcomingMeetings.first)
+            menu.failNextStart()
+            menu.controller.record(meeting)
+            await menu.controller.testingAdvanceTime()
+            XCTAssertEqual(menu.recorder.state, .idle)
+            XCTAssertNotNil(menu.recorder.errorMessage)
+            XCTAssertNil(menu.controller.recordedMeeting)
+            XCTAssertTrue(menu.openedLinks().isEmpty)
+
+            menu.controller.record(meeting)
+            await menu.controller.testingAdvanceTime()
+            XCTAssertEqual(menu.controller.recordedMeeting?.id, meeting.id)
+            try await menu.stop()
+        }
+    }
+
+    @MainActor
+    private final class MenuMeetingContext {
+        let controller: CalendarMeetingAutomationController
+        let recorder: AudioRecorderViewModel
+        let countdown: CalendarMeetingCountdownModel
+        let clock: MenuMeetingClock
+
+        init(
+            controller: CalendarMeetingAutomationController, recorder: AudioRecorderViewModel,
+            countdown: CalendarMeetingCountdownModel, clock: MenuMeetingClock
+        ) {
+            self.controller = controller
+            self.recorder = recorder
+            self.countdown = countdown
+            self.clock = clock
+        }
+
+        func providersCreated() -> Int { clock.providersCreated }
+        func openedLinks() -> [URL?] { clock.openedLinks }
+        func starts() -> Int { clock.starts }
+        func failNextStart() { clock.failsNextStart = true }
+
+        func activity(inCall: Bool) async {
+            await controller.testingActivity(MeetingActivitySnapshot(
+                capturedAt: clock.now, availability: .available,
+                processes: inCall ? [MeetingAudioProcess(
+                    audioObjectID: 1, processID: 123, bundleIdentifier: "us.zoom.xos",
+                    isRunningInput: true, isRunningOutput: true
+                )] : []
+            ))
+        }
+
+        func advance(_ seconds: TimeInterval) async {
+            clock.now = clock.now.addingTimeInterval(seconds)
+            await controller.testingAdvanceTime()
+        }
+
+        func stop() async throws {
+            recorder.stopRecording()
+            for _ in 0..<100 where recorder.state != .idle || controller.testingHasActiveRecording {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            XCTAssertEqual(recorder.state, .idle)
+        }
+    }
+
+    @MainActor
+    private final class MenuMeetingClock {
+        var now = Date(timeIntervalSince1970: 2_000_000_000)
+        var providersCreated = 0
+        var openedLinks: [URL?] = []
+        var starts = 0
+        var failsNextStart = false
+        var hasEnded = false
+    }
+
+    @MainActor
+    private func withMenuMeeting(
+        startMode: CalendarMeetingStartMode,
+        authorization: CalendarMeetingCalendarAuthorization = .fullAccess,
+        stored: Bool? = nil,
+        hasPremium: Bool = true,
+        inTwoCalendars: Bool = false,
+        onlyCopyHasLink: Bool = false,
+        minutesEarly: Double = 0,
+        url: String = "https://zoom.us/j/123456789",
+        notes: String? = nil,
+        _ body: @MainActor (MenuMeetingContext) async throws -> Void
+    ) async throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        let suite = "MenuMeeting-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            TestSupport.remove(directory)
+            MockTranscriptionPlugin.reset()
+        }
+        defaults.set(startMode.rawValue, forKey: UserDefaultsKeys.calendarMeetingStartMode)
+        if let stored { defaults.set(stored, forKey: UserDefaultsKeys.calendarMeetingShowsNextInMenu) }
+        let clock = MenuMeetingClock()
+        let context = Self.makeDictationContext(appSupportDirectory: directory)
+        let recorderService = AudioRecorderService()
+        recorderService.recordingsDirectoryOverride = directory
+        recorderService.startRecordingOverride = { _, _, _, proposedURL, _ in
+            try await MainActor.run {
+                if clock.failsNextStart {
+                    clock.failsNextStart = false
+                    throw CocoaError(.fileWriteNoPermission)
+                }
+                clock.starts += 1
+            }
+            try Data("recording".utf8).write(to: proposedURL)
+            return proposedURL
+        }
+        recorderService.stopRecordingOverride = { $0 }
+        let recorder = AudioRecorderViewModel(
+            recorderService: recorderService, modelManager: context.modelManager,
+            dictionaryService: context.dictionaryService,
+            audioDeviceService: AudioDeviceService(initialInputDevices: [], monitorDeviceChanges: false),
+            defaults: defaults, recordingsLoader: { _, _ in [] }
+        )
+        recorder.transcriptionEnabled = false
+        recorder.micEnabled = false
+        recorder.systemAudioEnabled = true
+
+        let start = clock.now.addingTimeInterval(minutesEarly * 60)
+        let copies = (inTwoCalendars ? ["scheduled", "shared"] : ["scheduled"]).map { identifier in
+            var event = CalendarEventSnapshot(
+                eventIdentifier: identifier, title: "Design Review",
+                startDate: start, endDate: start.addingTimeInterval(3600)
+            )
+            event.participationStatus = .accepted
+            if onlyCopyHasLink {
+                event.externalIdentifier = "invitation"
+                event.hasOtherParticipants = true
+                if identifier == "scheduled" { return event }
+                event.participationStatus = .pending
+            }
+            event.url = URL(string: url)
+            event.notes = notes
+            return event
+        }
+        let events = MenuMeetingEventProvider(
+            authorization: authorization,
+            occurrences: copies.filter { $0.url != nil }.map { event in
+                CalendarMeetingOccurrence(
+                    eventIdentifier: event.eventIdentifier, occurrenceStart: start, startDate: start,
+                    endDate: event.endDate, title: event.title, calendarID: "calendar",
+                    participationStatus: event.participationStatus,
+                    meetingLinks: MeetingLinkParser().parse(eventURL: event.url, location: nil, notes: event.notes)
+                )
+            },
+            meetings: { clock.hasEnded ? [] : UpcomingMeeting.meetings(in: copies) }
+        )
+        let countdown = CalendarMeetingCountdownModel()
+        let controller = CalendarMeetingAutomationController(
+            licenseService: LicenseService(defaults: defaults, keychainServiceName: suite,
+                keychainCopyMatching: { _, _ in errSecItemNotFound }),
+            premiumAccountService: PremiumAccountService(defaults: defaults, keychainService: suite,
+                isSignedInOverride: false, automaticallyRefresh: false, startupTokenReader: { _ in nil }),
+            recorderViewModel: recorder, dictationViewModel: context.dictationViewModel,
+            countdownModel: countdown, defaults: defaults,
+            eventProviderFactory: {
+                clock.providersCreated += 1
+                return events
+            },
+            audioCollectorFactory: { MeetingRuntimeAudioCollector() },
+            cameraCollectorFactory: { MeetingRuntimeCameraCollector() },
+            browserResolverFactory: { MeetingRuntimeBrowserResolver() },
+            notificationServiceFactory: { MeetingRuntimeNotifications(authorization: .denied) },
+            linkOpener: { clock.openedLinks.append($0) },
+            calendarAuthorizationProvider: { authorization },
+            premiumAccessProvider: { hasPremium }, nowProvider: { clock.now }
+        )
+        defer { controller.shutdown() }
+        controller.initialize()
+        try await body(MenuMeetingContext(
+            controller: controller, recorder: recorder, countdown: countdown, clock: clock
+        ))
+    }
+
+    @MainActor
     func testConfirmedSoloCalendarEventRecordsOnlyAfterConsent() async throws {
         try await exerciseMeetingNotificationHandoff(joinBeforeConsent: true)
     }
@@ -29406,6 +29754,28 @@ private actor MeetingRuntimeEventProvider: CalendarMeetingEventProviding {
         [CalendarMeetingCalendar(id: "calendar", title: "Test", sourceTitle: "Local")]
     }
     func occurrences(in interval: DateInterval, calendarIDs: Set<String>) -> [CalendarMeetingOccurrence] { values }
+    func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
+}
+
+private actor MenuMeetingEventProvider: CalendarMeetingEventProviding, UpcomingMeetingProviding {
+    private let authorization: CalendarMeetingCalendarAuthorization
+    private let occurrences: [CalendarMeetingOccurrence]
+    private let meetings: @MainActor @Sendable () -> [UpcomingMeeting]
+    init(
+        authorization: CalendarMeetingCalendarAuthorization,
+        occurrences: [CalendarMeetingOccurrence], meetings: @escaping @MainActor @Sendable () -> [UpcomingMeeting]
+    ) {
+        self.authorization = authorization
+        self.occurrences = occurrences
+        self.meetings = meetings
+    }
+    func authorizationStatus() -> CalendarMeetingCalendarAuthorization { authorization }
+    func requestFullAccess() -> Bool { false }
+    func calendars() -> [CalendarMeetingCalendar] {
+        [CalendarMeetingCalendar(id: "calendar", title: "Test", sourceTitle: "Local")]
+    }
+    func occurrences(in interval: DateInterval, calendarIDs: Set<String>) -> [CalendarMeetingOccurrence] { occurrences }
+    func upcomingMeetings(in interval: DateInterval, calendarIDs: Set<String>?) async -> [UpcomingMeeting] { await meetings() }
     func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
 }
 
