@@ -160,6 +160,14 @@ final class DictionarySelectionTests: XCTestCase {
         viewModel.confirmDeletion()
         XCTAssertEqual(service.entries.count, 5)
         XCTAssertNotNil(viewModel.error)
+
+        viewModel.clearError()
+        viewModel.requestDeletion(of: [try entryRowID("recieve")])
+        XCTAssertNotNil(viewModel.error)
+        // A later save must not carry out the failed deletion.
+        service.addEntry(type: .term, original: "Helm")
+        XCTAssertEqual(service.entries.count, 6)
+        XCTAssertTrue(service.entries.contains { $0.original == "recieve" })
     }
 
     func testEntriesOfActiveTermPacksStay() async throws {

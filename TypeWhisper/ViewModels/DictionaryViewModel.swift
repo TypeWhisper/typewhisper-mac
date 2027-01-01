@@ -657,12 +657,20 @@ class DictionaryViewModel: ObservableObject {
     }
 
     func deleteEntry(_ entry: DictionaryEntry) {
-        dictionaryService.deleteEntry(entry)
+        deleteEntry(id: entry.id)
     }
 
     func deleteEntry(id: UUID) {
-        guard let entry = entry(withID: id) else { return }
-        dictionaryService.deleteEntry(entry)
+        deleteEntries(ids: [id])
+    }
+
+    /// Deletes with one save. If that fails, every entry stays and the error is shown.
+    private func deleteEntries(ids: Set<UUID>) {
+        do {
+            try dictionaryService.deleteEntries(ids: ids)
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 
     // MARK: - Selection
@@ -776,11 +784,7 @@ class DictionaryViewModel: ObservableObject {
     func confirmDeletion() {
         guard let request = pendingDeletionRequest else { return }
         pendingDeletionRequest = nil
-        do {
-            try dictionaryService.deleteEntries(ids: request.entryIDs)
-        } catch {
-            self.error = error.localizedDescription
-        }
+        deleteEntries(ids: request.entryIDs)
     }
 
     func toggleEntry(_ entry: DictionaryEntry) {
