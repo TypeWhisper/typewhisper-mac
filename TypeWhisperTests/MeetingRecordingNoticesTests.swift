@@ -20,6 +20,14 @@ final class MeetingRecordingNoticePresenterDouble: MeetingRecordingNoticePresent
 
     func dismiss() { dismissals += 1 }
 
+    /// Notices for a reminder appear only after the calendar was read again.
+    func waitForNotices(_ count: Int) async throws {
+        for _ in 0..<200 where presented.count < count {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        _ = try XCTUnwrap(presented.count == count ? count : nil, "\(presented.count) notices instead of \(count)")
+    }
+
     func answer(_ confirmed: Bool, at index: Int? = nil) {
         completions[index ?? completions.count - 1](confirmed)
     }
@@ -87,7 +95,7 @@ final class MeetingRecordingNoticesTests: XCTestCase {
     func testAnUnreadableValueCountsAsNotConfirmed() {
         let (notices, _) = makeNotices()
         for notice in MeetingRecordingNotice.allCases {
-            for value in ["yes", 7, ["confirmed": true], Data([1])] as [Any] {
+            for value in ["yes", 1, 7, ["confirmed": true], Data([1])] as [Any] {
                 defaults.set(value, forKey: notice.defaultsKey)
                 XCTAssertFalse(notices.isConfirmed(notice), "\(value)")
             }
@@ -117,6 +125,10 @@ final class MeetingRecordingNoticesTests: XCTestCase {
     }
 
     func testTheConfirmButtonIsNamedAfterTheAction() {
+        let key = UserDefaultsKeys.preferredAppLanguage
+        let language = UserDefaults.standard.string(forKey: key)
+        defer { UserDefaults.standard.set(language, forKey: key) }
+        UserDefaults.standard.set("en", forKey: key)
         XCTAssertEqual(MeetingRecordingNoticeAction.record.confirmTitle, "Record")
         XCTAssertEqual(MeetingRecordingNoticeAction.joinAndRecord.confirmTitle, "Join and Record")
         XCTAssertEqual(MeetingRecordingNoticeAction.turnOnAutomaticRecording.confirmTitle, "Turn On")

@@ -54,7 +54,10 @@ final class MeetingRecordingNotices: ObservableObject {
 
     /// A value of another kind counts as not confirmed, so the notice appears again.
     func isConfirmed(_ notice: MeetingRecordingNotice) -> Bool {
-        defaults.object(forKey: notice.defaultsKey) as? Bool == true
+        // `as? Bool` alone also takes a stored number 1.
+        guard let value = defaults.object(forKey: notice.defaultsKey) as? NSNumber,
+              CFGetTypeID(value) == CFBooleanGetTypeID() else { return false }
+        return value.boolValue
     }
 
     func confirm(_ notice: MeetingRecordingNotice) {

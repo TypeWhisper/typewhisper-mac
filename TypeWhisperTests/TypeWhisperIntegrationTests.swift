@@ -29534,6 +29534,7 @@ extension TypeWhisperIntegrationTests {
             await menu.advance(3)
 
             menu.clock.notifications.respond(.armStart(meeting.id))
+            try await presenter.waitForNotices(1)
             XCTAssertEqual(presenter.presented, [.record])
             presenter.answer(false)
             await menu.controller.testingRefresh()
@@ -29542,6 +29543,7 @@ extension TypeWhisperIntegrationTests {
             XCTAssertEqual(menu.recorder.state, .idle)
 
             menu.clock.notifications.respond(.armStart(meeting.id))
+            try await presenter.waitForNotices(2)
             presenter.answer(true)
             for _ in 0..<100 where menu.countdown.presentation?.kind.isStart != true {
                 try await Task.sleep(for: .milliseconds(10))
@@ -29738,6 +29740,11 @@ extension TypeWhisperIntegrationTests {
     }
 
     @MainActor
+    func testConfirmedSoloCalendarEventWaitsForTheNotice() async throws {
+        try await exerciseMeetingNotificationHandoff(joinBeforeConsent: true, showsNotice: true)
+    }
+
+    @MainActor
     func testUpcomingNotificationAcceptanceRemovesBannerBeforeJoining() async throws {
         try await exerciseMeetingNotificationHandoff(joinBeforeConsent: false)
     }
@@ -29749,7 +29756,7 @@ extension TypeWhisperIntegrationTests {
 
     @MainActor
     private func exerciseMeetingNotificationHandoff(
-        joinBeforeConsent: Bool, refreshOtherEvents: Bool = false
+        joinBeforeConsent: Bool, refreshOtherEvents: Bool = false, showsNotice: Bool = false
     ) async throws {
         let directory = try TestSupport.makeTemporaryDirectory()
         let suite = "MeetingSoloConsent-\(UUID().uuidString)"
@@ -29847,7 +29854,15 @@ extension TypeWhisperIntegrationTests {
             if refreshOtherEvents {
                 await events.replace([privateBlock, laterMeeting])
             }
+            let presenter = MeetingRecordingNoticePresenterDouble()
+            if showsNotice { recorder.recordingNotices.presenter = presenter }
             notifications.respond(.armStart(privateBlock.occurrenceDigest))
+            if showsNotice {
+                try await presenter.waitForNotices(1)
+                XCTAssertEqual(presenter.presented, [.record])
+                XCTAssertNil(countdown.presentation, "The recording waits for the answer")
+                presenter.answer(true)
+            }
             for _ in 0..<100 where countdown.presentation?.kind.isStart != true {
                 try await Task.sleep(for: .milliseconds(10))
             }

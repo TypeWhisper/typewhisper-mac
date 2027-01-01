@@ -1109,12 +1109,11 @@ final class CalendarMeetingAutomationController: ObservableObject {
         )
     }
 
-    private func applyPolicyConfiguration(now: Date) {
-        let effectiveAutoStopEnabled = autoStopEnabled && canEnableAutoStop
-        let configuration = CalendarMeetingAutomationConfiguration(
+    private var automationConfiguration: CalendarMeetingAutomationConfiguration {
+        CalendarMeetingAutomationConfiguration(
             hasPremiumAccess: hasPremiumAccess,
             startMode: startMode,
-            autoStopEnabled: effectiveAutoStopEnabled,
+            autoStopEnabled: autoStopEnabled && canEnableAutoStop,
             calendarAuthorization: calendarAuthorization,
             selectedCalendarIDs: selectedCalendarIDs,
             enabledProviders: enabledProviders,
@@ -1123,6 +1122,10 @@ final class CalendarMeetingAutomationController: ObservableObject {
             confirmSoloEvents: confirmSoloEvents,
             autoStopCountdown: autoStopCountdown
         )
+    }
+
+    private func applyPolicyConfiguration(now: Date) {
+        let configuration = automationConfiguration
         if activeCalendarRecording != nil,
            (!configuration.isOperational || !configuration.autoStopEnabled) {
             calendarAutoStopTrackingActive = false
@@ -1925,17 +1928,15 @@ final class CalendarMeetingAutomationController: ObservableObject {
                 handle: activeCalendarRecording.handle,
                 occurrenceDigest: digest
             )
-        case .armStart where startMode == .reminder:
-            // The user starts this recording. In automatic mode it is automation's.
-            recordingNotices.request(.record) { [weak self] in
-                self?.applyNotificationAction(response)
-            }
         case .armStart, .suppress:
             applyNotificationAction(response)
         }
     }
 
-    private func applyNotificationAction(_ response: CalendarMeetingNotificationResponse) {
+    private func applyNotificationAction(
+        _ response: CalendarMeetingNotificationResponse,
+        afterNotice: Bool = false
+    ) {
         switch response {
         case .openRecorder, .continueRecording:
             break
@@ -1943,13 +1944,23 @@ final class CalendarMeetingAutomationController: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 await self.refreshAndWaitForCurrentGeneration()
-                guard self.allOccurrences.contains(where: {
+                guard let occurrence = self.allOccurrences.first(where: {
                     $0.occurrenceDigest == digest
                         && $0.isInsideJoinWindow(at: self.nowProvider())
                 }) else {
                     return
                 }
                 guard let action = Self.automationUserAction(for: response) else {
+                    return
+                }
+                // The user starts a recording that automation only reminds of, also in
+                // automatic mode. The others are automation's and never wait.
+                if case .armStart = response, !afterNotice,
+                   !self.recordingNotices.isConfirmed(.recording),
+                   self.automationConfiguration.startMode(for: occurrence) == .reminder {
+                    self.recordingNotices.request(.record) { [weak self] in
+                        self?.applyNotificationAction(response, afterNotice: true)
+                    }
                     return
                 }
                 self.applyPolicy(.userAction(action, now: self.nowProvider()))

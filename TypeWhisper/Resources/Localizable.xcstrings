@@ -75951,37 +75951,37 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TypeWhisper shows this only once."
+            "value" : "After you confirm, TypeWhisper doesn't show this again."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TypeWhisper zeigt das nur einmal."
+            "value" : "Nach deiner Bestätigung zeigt TypeWhisper das nicht mehr."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "この案内が表示されるのは一度だけです。"
+            "value" : "確認すると、この案内は今後表示されません。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TypeWhisper 只显示一次此提示。"
+            "value" : "确认后，TypeWhisper 不再显示此提示。"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TypeWhisper muestra esto solo una vez."
+            "value" : "Cuando lo confirmes, TypeWhisper no volverá a mostrar esto."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TypeWhisper показывает это только один раз."
+            "value" : "После подтверждения TypeWhisper больше не будет это показывать."
           }
         }
       }
