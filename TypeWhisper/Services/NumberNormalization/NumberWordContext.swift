@@ -138,6 +138,31 @@ enum NumberWordContext {
         return !englishUnits.contains(next) && !["million", "times", "x"].contains(next)
     }
 
+    // MARK: - Beside digits
+
+    /// Whether a word counts hundreds, thousands or more, as "tausend" in "17 tausend".
+    static func isScale(_ word: String, value: Int?) -> Bool {
+        if scales.contains(word) { return true }
+        guard var value, value >= 100 else { return false }
+        while value % 10 == 0 { value /= 10 }
+        return value == 1
+    }
+
+    /// Whether a number behind this word belongs to the digits in front of it, as in "3 hundred fifty" and "3 virgule
+    /// cinq".
+    static func continuesDigits(_ word: String) -> Bool {
+        scales.contains(word) || ["point", "komma", "virgule", "coma", "punto", "przecinek"].contains(word)
+    }
+
+    private static let scales: Set<String> = [
+        "hundred", "thousand", "million", "billion", "trillion",
+        "hundert", "tausend", "millionen", "milliarde", "milliarden", "billionen",
+        "cent", "cents", "mille", "millions", "milliard", "milliards", "billions",
+        "cien", "ciento", "cientos", "mil", "millon", "millones", "billon", "billones",
+        "honderd", "duizend", "miljoen", "miljard", "biljoen",
+        "sto", "tysiąc", "tysiące", "tysięcy", "milion", "miliony", "milionów", "miliard", "miliardy", "miliardów",
+    ]
+
     // MARK: - Clock times and years
 
     /// The "oh" in "eleven oh five" and "nineteen oh five".
@@ -175,11 +200,11 @@ enum NumberWordContext {
         if isBeforeHalfOfDay(around) { return true }
         guard let previous = around.previous, !isAmount(around) else { return false }
         if around.endsRangeFromHour { return true }
+        // "at one thirty or two fifteen", "from nine thirty until eleven fifteen"
+        if around.beforePreviousIsClockTime, ["and", "or", "to", "until", "till"].contains(previous) { return true }
         if ["at", "by", "until", "till"].contains(previous) { return !around.beforePreviousIsNumber }
         // "we arrived around nine twenty", but not "he weighs around two thirty"
-        if previous == "around" { return around.beforePrevious.map(verbsBeforeClockTime.contains) == true }
-        // "at one thirty or two fifteen"
-        return around.beforePreviousIsClockTime && ["and", "or", "to"].contains(previous)
+        return previous == "around" && around.beforePrevious.map(verbsBeforeClockTime.contains) == true
     }
 
     /// "from one thirty to …"
