@@ -769,6 +769,9 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     var engineTeardownOverride: ((AVAudioEngine) -> Void)?
     /// Replaces binding an idle engine to its input device, so tests never touch real hardware.
     var pinnedInputDeviceBindingOverride: ((AudioDeviceID) throws -> Void)?
+    /// Replaces setting up and starting an engine, so tests never touch real hardware.
+    var engineStartOverride: ((AVAudioEngine) throws -> Void)?
+    var startTimeouts = AudioInputStartTimeouts()
     /// Looks up the current CoreAudio ID of an input by its UID.
     var selectedInputDeviceIDResolver: (String) -> AudioDeviceID? = {
         AudioDeviceService.audioDeviceID(fromUID: $0)
@@ -840,21 +843,30 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         }
     }
 
+    /// The device of an input that is set up ahead. Its key is looked up at that time, because a
+    /// device that was unplugged since has no UID anymore.
+    private struct PreparedInputID {
+        let deviceID: AudioDeviceID
+        let preparationKey: String
+    }
+
     private struct PreparedDefaultInput {
         let engine: AVAudioEngine
-        let defaultInputDeviceID: AudioDeviceID
+        let input: PreparedInputID
         let tapFormat: AVAudioFormat
         /// True when the engine is already running and feeding the pre-roll ring buffer.
         var isStreaming = false
+        var defaultInputDeviceID: AudioDeviceID { input.deviceID }
     }
 
     private struct PreparedInputOnlyCapture {
         let session: AudioInputCaptureSession
-        let deviceID: AudioDeviceID
+        let input: PreparedInputID
         /// The input format an idle session was set up with. A running one is not checked.
         var format: AVAudioFormat?
         /// True when the session is already running and feeding the pre-roll ring buffer.
         var isStreaming = false
+        var deviceID: AudioDeviceID { input.deviceID }
     }
 
     private struct PrerollLifecycleState {
@@ -879,13 +891,22 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     }
 
     private struct ConfiguredEngineCapture {
-        let inputNode: AVAudioInputNode
         let tapFormat: AVAudioFormat
         let bluetoothInputGeneration: UInt64?
     }
 
     /// Thrown by an idle input preparation when the input would need voice processing.
     private struct VoiceProcessingNotAllowedError: Error {}
+
+    /// Waits for the first audio of a recording whose start CoreAudio reported as done.
+    private struct FirstAudioWatch {
+        let id: UInt64
+        let recordingID: UInt64
+        /// The input that was set up ahead and started for this recording. Nil after a cold start.
+        let preparedInput: PreparedInputID?
+        let armedAt: DispatchTime
+        let deadline: DispatchTime
+    }
 
     /// What a Bluetooth start does with a steady stream of digital silence. A muted headset
     /// sends exact zeros, but so does a route that came up dead, and a fresh engine fixes that
@@ -913,6 +934,9 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     private var preparedInputOnlyCapture: PreparedInputOnlyCapture?
     private var preparedBluetoothInput: PreparedBluetoothInput?
     private var preparedInputGeneration: UInt64 = 0
+    /// Changes when a recording starts, and when a stop or a failure ends it. A restart
+    /// that belongs to an earlier recording must leave the current one alone.
+    private var recordingID: UInt64 = 0
     private var startupConfigurationChangeGuard: StartupConfigurationChangeGuard?
     private var configChangeObserver: NSObjectProtocol?
     private var armedConfigChangeObserver: NSObjectProtocol?
@@ -943,6 +967,11 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     private let recoveryQueue = DispatchQueue(label: "com.typewhisper.audio-recovery", qos: .userInitiated)
     private let engineTeardownRetainer = DelayedReleaseRetainer<AVAudioEngine>(label: "com.typewhisper.audio-engine-teardown")
     private let recoveryCoordinator = AudioEngineRecoveryCoordinator()
+    private let startSupervisor = AudioInputStartSupervisor()
+    private let firstAudioWatch = OSAllocatedUnfairLock<FirstAudioWatch?>(initialState: nil)
+    /// Inputs that failed after they had been set up ahead of a dictation (#2378). They start
+    /// cold until TypeWhisper quits. Keyed by UID, which survives reconnecting the device.
+    private let inputsWithoutPreparation = OSAllocatedUnfairLock(initialState: Set<String>())
     private let recoveryAudioStore: DictationRecoveryAudioStore
     private let outputVolumeGuard: AudioOutputVolumeGuard
     private let inputActivationGuard: AudioInputDeviceActivating
@@ -1013,6 +1042,8 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     // so hold it for 10 s; a stopped engine with its tap removed costs nothing audible.
     private static let engineTeardownRetentionInterval: TimeInterval = 10
     private static let postRecordingInputPreparationDelay: TimeInterval = 0.25
+    /// A recording that ends without audio after this long counts against its prepared input.
+    private static let minimumSilenceForPreparedInputFailure: TimeInterval = 1
 
     init(
         outputVolumeGuard: AudioOutputVolumeGuard = AudioOutputVolumeGuard(),
@@ -1473,10 +1504,32 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             usesBluetoothTransport: selection.usesBluetoothTransport,
             defaultInputDeviceID: defaultInputDeviceID,
             defaultInputTransport: defaultInputTransport
-        ) else {
+        ), let defaultInputDeviceID else {
             return nil
         }
+        // The pre-roll limits its own retries.
+        if !isMicrophonePrerollActive, isPreparationDisabled(for: defaultInputDeviceID) { return nil }
         return defaultInputDeviceID
+    }
+
+    private func isPreparationDisabled(for deviceID: AudioDeviceID) -> Bool {
+        let keys = inputsWithoutPreparation.withLock { $0 }
+        return !keys.isEmpty && keys.contains(preparationKey(for: deviceID))
+    }
+
+    private func disablePreparation(for input: PreparedInputID, reason: String) {
+        guard inputsWithoutPreparation.withLock({ $0.insert(input.preparationKey).inserted }) else { return }
+        logger.warning(
+            "Input \(input.deviceID, privacy: .public) is no longer set up ahead of dictations until TypeWhisper restarts: \(reason, privacy: .public)"
+        )
+    }
+
+    private func preparedInputID(for deviceID: AudioDeviceID) -> PreparedInputID {
+        PreparedInputID(deviceID: deviceID, preparationKey: preparationKey(for: deviceID))
+    }
+
+    private func preparationKey(for deviceID: AudioDeviceID) -> String {
+        defaultInputController.deviceUID(of: deviceID) ?? "id:\(deviceID)"
     }
 
     private func performDefaultInputPreparationIfEligible() {
@@ -1493,6 +1546,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         }
         guard !alreadyPrepared else { return }
         let preparationGeneration = engineLock.withLock { preparedInputGeneration }
+        let input = preparedInputID(for: defaultInputDeviceID)
 
         let engine = AVAudioEngine()
         let preparationStart = CFAbsoluteTimeGetCurrent()
@@ -1505,23 +1559,31 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             // AirPods become the default that rebuild alone switches them to call-quality
             // audio (#1958). The opt-in pre-roll stays on the default route: its configuration
             // observer releases it when the default input changes.
-            let configuredCapture = try configureEngineCapture(
-                engine,
-                label: wantsStreaming ? "built-in-preroll" : "default-input-prewarm",
-                readinessDeadline: nil,
-                allowsVoiceProcessing: false,
-                pinnedInputDeviceID: wantsStreaming ? nil : defaultInputDeviceID,
-                shouldCancel: { false }
-            )
-
             if wantsStreaming {
-                // The tap is installed, so samples must already be routed to the ring when the
-                // engine starts.
+                // Samples must already be routed to the ring when the engine starts.
                 setPrerollCaptureArmed(true)
                 isStreaming = true
-                try engine.start()
-            } else {
-                engine.prepare()
+            }
+            let configuredCapture = try superviseEngineStart(
+                engine,
+                timeout: startTimeouts.cold,
+                shouldCancel: { [self] in hasPendingRecordingStart }
+            ) { [self] isAbandoned in
+                let configuredCapture = try configureEngineCapture(
+                    engine,
+                    label: wantsStreaming ? "built-in-preroll" : "default-input-prewarm",
+                    readinessDeadline: nil,
+                    allowsVoiceProcessing: false,
+                    pinnedInputDeviceID: wantsStreaming ? nil : defaultInputDeviceID,
+                    shouldCancel: isAbandoned
+                )
+                try throwIfRecordingStartCancelled(isAbandoned)
+                if wantsStreaming {
+                    try startEngine(engine)
+                } else if engineStartOverride == nil {
+                    engine.prepare()
+                }
+                return configuredCapture
             }
 
             guard allowsInputPreparation,
@@ -1533,7 +1595,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
 
             let preparedInput = PreparedDefaultInput(
                 engine: engine,
-                defaultInputDeviceID: defaultInputDeviceID,
+                input: input,
                 tapFormat: configuredCapture.tapFormat,
                 isStreaming: isStreaming
             )
@@ -1572,6 +1634,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         } catch is VoiceProcessingNotAllowedError {
             teardownPreparedEngine(engine)
             if wantsStreaming {
+                setPrerollCaptureArmed(false)
                 prerollLifecycle.withLock { $0.unsupportedBuiltInDeviceID = defaultInputDeviceID }
             }
             logger.info("Not preparing the built-in input while idle: it needs voice processing")
@@ -1580,7 +1643,11 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             if isStreaming { setPrerollCaptureArmed(false) }
             // Capture setup can fail before streaming starts (device format or route change),
             // so retry whenever streaming was requested.
-            if wantsStreaming { handlePrerollArmingFailure(error) }
+            if wantsStreaming {
+                handlePrerollArmingFailure(error)
+            } else if error is AudioInputStartTimeoutError {
+                disablePreparation(for: input, reason: "setting it up did not finish")
+            }
             logger.warning(
                 "Could not prepare system default recording input; keeping cold-start fallback: \(error.localizedDescription, privacy: .public)"
             )
@@ -1604,10 +1671,11 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             hasExplicitDeviceSelection: selection.hasExplicitDeviceSelection,
             usesBluetoothTransport: selection.usesBluetoothTransport,
             selectedInputTransport: selectedInputTransport
-        ) else {
+        ), let selectedDeviceID = selection.selectedDeviceID,
+              !isPreparationDisabled(for: selectedDeviceID) else {
             return nil
         }
-        return selection.selectedDeviceID
+        return selectedDeviceID
     }
 
     private func performInputOnlyPreparationIfEligible() {
@@ -1622,26 +1690,39 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         }
         guard !alreadyPrepared else { return }
         let preparationGeneration = engineLock.withLock { preparedInputGeneration }
+        let input = preparedInputID(for: deviceID)
         let preparationStart = CFAbsoluteTimeGetCurrent()
         var isStreaming = false
 
         do {
-            var preparedInput = try prepareInputOnlyRecording(
-                deviceID: deviceID,
-                label: wantsStreaming ? "preroll-prewarm" : "selected-input-prewarm"
-            )
             if wantsStreaming {
                 // Slices are delivered on processingQueue as soon as the session starts, so
                 // they must already be routed to the ring.
                 setPrerollCaptureArmed(true)
                 isStreaming = true
+            }
+            let stream = CaptureStreamToken()
+            let preparedInput = try superviseSessionStart(
+                stream: stream,
+                timeout: startTimeouts.cold,
+                shouldCancel: { [self] in hasPendingRecordingStart },
+                session: \PreparedInputOnlyCapture.session
+            ) { [self] isAbandoned in
+                var preparedInput = try prepareInputOnlyRecording(
+                    input,
+                    label: wantsStreaming ? "preroll-prewarm" : "selected-input-prewarm",
+                    stream: stream
+                )
+                guard wantsStreaming else { return preparedInput }
                 do {
+                    try throwIfRecordingStartCancelled(isAbandoned)
                     try preparedInput.session.start()
                 } catch {
                     stopCaptureSession(preparedInput.session)
                     throw error
                 }
                 preparedInput.isStreaming = true
+                return preparedInput
             }
             guard allowsInputPreparation,
                   inputOnlyPreparationDeviceID() == deviceID else {
@@ -1687,7 +1768,11 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             }
             // Format lookup and session preparation can fail before streaming starts, so
             // retry whenever streaming was requested.
-            if wantsStreaming { handlePrerollArmingFailure(error) }
+            if wantsStreaming {
+                handlePrerollArmingFailure(error)
+            } else if error is AudioInputStartTimeoutError {
+                disablePreparation(for: input, reason: "setting it up did not finish")
+            }
             logger.warning(
                 "Could not prepare selected recording input; keeping cold-start fallback: \(error.localizedDescription, privacy: .public)"
             )
@@ -1712,16 +1797,24 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             try throwIfRecordingStartExpired(deadline)
             let engine = AVAudioEngine()
             do {
-                let capture = try configureEngineCapture(
+                let capture = try superviseEngineStart(
                     engine,
-                    label: "bluetooth-preparation",
-                    readinessDeadline: deadline,
+                    timeout: startTimeouts.cold,
                     shouldCancel: shouldCancel
-                )
+                ) { [self] isAbandoned in
+                    let capture = try configureEngineCapture(
+                        engine,
+                        label: "bluetooth-preparation",
+                        readinessDeadline: deadline,
+                        shouldCancel: { isAbandoned() || shouldCancel() }
+                    )
+                    try throwIfRecordingStartCancelled(isAbandoned)
+                    try startEngine(engine)
+                    return capture
+                }
                 guard let generation = capture.bluetoothInputGeneration else {
                     throw AudioRecordingError.engineStartFailed("Missing Bluetooth input generation")
                 }
-                try engine.start()
                 try waitForInitialInputReadinessIfNeeded(
                     label: "bluetooth-preparation",
                     generation: generation,
@@ -2255,11 +2348,13 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         guard isMicrophonePrerollActive,
               let deviceID = defaultInputPreparationDeviceID(),
               prerollLifecycle.withLock({ $0.unsupportedBuiltInDeviceID != deviceID }),
+              !startSupervisor.isStarting(engine),
               engine.isRunning,
               !engine.inputNode.isVoiceProcessingEnabled else {
             return false
         }
         let format = engine.inputNode.outputFormat(forBus: 0)
+        let input = preparedInputID(for: deviceID)
         // Everything delivered before this point belongs to the recording that just stopped.
         setPrerollCaptureArmed(true, retainingLastBuffer: true)
         var otherStreamingInputIsPrepared = false
@@ -2273,7 +2368,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             }
             preparedDefaultInput = PreparedDefaultInput(
                 engine: engine,
-                defaultInputDeviceID: deviceID,
+                input: input,
                 tapFormat: Self.tapFormat(for: format),
                 isStreaming: true
             )
@@ -2305,6 +2400,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         guard let deviceID = prerollInputOnlyDeviceID(), sessionDeviceID == deviceID else {
             return false
         }
+        let input = preparedInputID(for: deviceID)
         setPrerollCaptureArmed(true, retainingLastBuffer: true)
         var otherStreamingInputIsPrepared = false
         let stored = engineLock.withLock { () -> Bool in
@@ -2316,7 +2412,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
                     || preparedInputOnlyCapture?.isStreaming == true
                 return false
             }
-            preparedInputOnlyCapture = PreparedInputOnlyCapture(session: session, deviceID: deviceID, isStreaming: true)
+            preparedInputOnlyCapture = PreparedInputOnlyCapture(session: session, input: input, isStreaming: true)
             activeInputOnlyDeviceID = nil
             return true
         }
@@ -2572,6 +2668,10 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         try throwIfRecordingStartCancelled(shouldCancel)
         try throwIfRecordingStartExpired(readinessDeadline)
         prerollHandoffState.withLock { $0 = PrerollHandoffState() }
+        let recordingID = engineLock.withLock { () -> UInt64 in
+            self.recordingID &+= 1
+            return self.recordingID
+        }
         clearRecordingBuffer(requestUptimeNanoseconds: requestUptimeNanoseconds)
         // The store's queue opens the file before it appends the audio that arrives meanwhile.
         recoveryAudioStore.startNewRecordingInBackground { [weak self] recoveryURLs in
@@ -2659,20 +2759,38 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
 
         if case .inputOnlyDevice(let inputOnlyDeviceID) = captureRoute {
             do {
+                var usedPreparedInput: PreparedInputID?
                 do {
                     if let preparedInput = claimPreparedInputOnlyCaptureIfEligible(deviceID: inputOnlyDeviceID) {
                         do {
-                            try startPreparedInputOnlyRecording(preparedInput, label: "recording")
+                            try startPreparedInputOnlyRecording(
+                                preparedInput,
+                                label: "recording",
+                                shouldCancel: shouldCancel
+                            )
+                            usedPreparedInput = preparedInput.input
+                        } catch is CancellationError {
+                            throw CancellationError()
                         } catch {
                             logger.warning(
                                 "recording prepared input was stale; retrying with cold-start fallback: \(error.localizedDescription, privacy: .public)"
                             )
                             disarmPrerollCaptureIfNeeded()
-                            try startInputOnlyRecording(deviceID: inputOnlyDeviceID, label: "recording-cold-fallback")
+                            try startInputOnlyRecording(
+                                deviceID: inputOnlyDeviceID,
+                                label: "recording-cold-fallback",
+                                shouldCancel: shouldCancel
+                            )
                         }
                     } else {
-                        try startInputOnlyRecording(deviceID: inputOnlyDeviceID, label: "recording")
+                        try startInputOnlyRecording(
+                            deviceID: inputOnlyDeviceID,
+                            label: "recording",
+                            shouldCancel: shouldCancel
+                        )
                     }
+                } catch is CancellationError {
+                    throw CancellationError()
                 } catch {
                     guard let refreshedDeviceID = adoptRefreshedSelectedInputDeviceID(
                         afterFailureOf: inputOnlyDeviceID
@@ -2680,7 +2798,11 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
                         throw error
                     }
                     disarmPrerollCaptureIfNeeded()
-                    try startInputOnlyRecording(deviceID: refreshedDeviceID, label: "recording-refreshed-device")
+                    try startInputOnlyRecording(
+                        deviceID: refreshedDeviceID,
+                        label: "recording-refreshed-device",
+                        shouldCancel: shouldCancel
+                    )
                 }
                 try throwIfRecordingStartCancelled(shouldCancel)
                 guard commitStart() else { throw CancellationError() }
@@ -2688,6 +2810,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
                 outputVolumeGuard.restoreIfRaised(reason: "recording-start")
                 outputVolumeGuard.clear()
                 setRecordingActive(true)
+                watchForFirstAudio(recordingID: recordingID, preparedInput: usedPreparedInput)
             } catch {
                 cleanupAfterFailedInputOnlyStart()
                 discardActiveRecoveryRecording(keepingLatest: true)
@@ -2770,6 +2893,13 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             outputVolumeGuard.restoreIfRaised(reason: "recording-start")
             outputVolumeGuard.clear()
             setRecordingActive(true)
+            let usesPreparedEngine = preparedDefaultInput.map { input in
+                engineLock.withLock { audioEngine === input.engine }
+            } ?? false
+            watchForFirstAudio(
+                recordingID: recordingID,
+                preparedInput: usesPreparedEngine ? preparedDefaultInput?.input : nil
+            )
         } catch {
             let failedEngine = engineLock.withLock { audioEngine } ?? engine
             cleanupAfterFailedStart(failedEngine)
@@ -2832,11 +2962,13 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         // Atomically claim the engine - only the first concurrent caller proceeds
         let capture: (engine: AVAudioEngine?, inputCaptureSession: AudioInputCaptureSession?) = engineLock.withLock {
             let capture = (engine: audioEngine, inputCaptureSession: inputCaptureSession)
+            recordingID &+= 1
             audioEngine = nil
             inputCaptureSession = nil
             startupConfigurationChangeGuard = nil
             return capture
         }
+        let silentPreparedInput = endFirstAudioWatch()
         setLastStopUsedVoiceProcessing(capture.engine.map(engineUsesVoiceProcessing) ?? false)
         guard capture.inputCaptureSession != nil || capture.engine != nil else {
             setRecordingActive(false)
@@ -2850,6 +2982,9 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         // The recording stays active through the short-speech grace and the release tail, so
         // the audio still arriving goes into the recording and never into the pre-roll ring.
         await captureAudioAfterStopRequest(policy: policy)
+        if let silentPreparedInput, !hasReceivedFirstAudio {
+            disablePreparation(for: silentPreparedInput, reason: "its recording ended without audio")
+        }
         setRecordingActive(false)
         if let inputCaptureSession = capture.inputCaptureSession {
             recoveryCoordinator.transitionToIdle()
@@ -2937,6 +3072,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     private func keepBluetoothInputPrepared(_ engine: AVAudioEngine) -> Bool {
         let preparationGeneration = engineLock.withLock { preparedInputGeneration }
         guard let deviceID = bluetoothInputPreparationDeviceID(),
+              !startSupervisor.isStarting(engine),
               engine.isRunning,
               defaultInputController.defaultInputDeviceID() == deviceID,
               let generation = bluetoothInputStartupTracker.currentGenerationIfAvailable else {
@@ -2985,7 +3121,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             scheduleRecoveryIfNeeded(recoveryCoordinator.finishRecovery())
         }
 
-        let engine: AVAudioEngine? = engineLock.withLock { audioEngine }
+        let (engine, recordingID) = engineLock.withLock { (audioEngine, self.recordingID) }
         guard isRecordingActive, let engine else { return }
 
         if consumeStartupConfigurationChangeGuardIfNeeded(for: engine) {
@@ -2996,10 +3132,160 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         logger.warning("Audio engine configuration changed during recording, restarting engine")
 
         do {
-            try restartEngineWithRecovery(engine, label: "config-change")
+            try restartEngineWithRecovery(
+                engine,
+                label: "config-change",
+                shouldCancel: { [self] in !isCurrentRecording(recordingID) }
+            )
+            continueFirstAudioWatchAfterRestart(recordingID: recordingID)
+        } catch is CancellationError {
+            logger.info("Recording stopped while its audio engine was restarting")
         } catch {
             logger.error("Failed to restart audio engine after configuration change: \(error.localizedDescription)")
+            // Without an engine the recording would go on without audio, and a start that is still
+            // waiting for its first audio would never end.
+            failRecording(recordingID, error: Self.recordingError(from: error))
         }
+    }
+
+    // MARK: - First audio
+
+    private var hasReceivedFirstAudio: Bool {
+        // The first buffer may still be queued; its delivery sets the flag.
+        processingQueue.sync { }
+        return bufferLock.withLock { hasLoggedFirstConvertedSample }
+    }
+
+    private func isCurrentRecording(_ id: UInt64) -> Bool {
+        engineLock.withLock { recordingID == id }
+    }
+
+    private func currentCaptureInput() -> AnyObject? {
+        engineLock.withLock { (audioEngine as AnyObject?) ?? (inputCaptureSession as AnyObject?) }
+    }
+
+    private static func recordingError(from error: Error) -> AudioRecordingError {
+        error as? AudioRecordingError ?? .engineStartFailed(error.localizedDescription)
+    }
+
+    /// CoreAudio can report an input as started that never delivers audio, and dictation then
+    /// stayed on "Preparing microphone" (#2378). If no audio arrives in time, an input that was
+    /// set up ahead is replaced by a cold start, and a cold start ends with an error.
+    /// Bluetooth starts wait for their audio themselves.
+    private func watchForFirstAudio(
+        recordingID: UInt64,
+        preparedInput: PreparedInputID?,
+        deadline: DispatchTime? = nil
+    ) {
+        guard !requiresInitialInputReadiness,
+              isCurrentRecording(recordingID),
+              let input = currentCaptureInput(),
+              !bufferLock.withLock({ hasLoggedFirstConvertedSample }) else {
+            firstAudioWatch.withLock { if $0?.recordingID == recordingID { $0 = nil } }
+            return
+        }
+        let now = DispatchTime.now()
+        let watch = FirstAudioWatch(
+            id: now.uptimeNanoseconds,
+            recordingID: recordingID,
+            preparedInput: preparedInput,
+            armedAt: now,
+            deadline: deadline ?? now + (preparedInput == nil ? startTimeouts.cold : startTimeouts.prepared)
+        )
+        let isArmed = firstAudioWatch.withLock { current -> Bool in
+            // A newer recording keeps its own watch.
+            if let current, current.recordingID > recordingID { return false }
+            current = watch
+            return true
+        }
+        guard isArmed else { return }
+        let inputID = ObjectIdentifier(input)
+        recoveryQueue.asyncAfter(deadline: watch.deadline) { [weak self] in
+            self?.checkFirstAudio(watchID: watch.id, inputID: inputID)
+        }
+    }
+
+    private func checkFirstAudio(watchID: UInt64, inputID: ObjectIdentifier) {
+        guard let watch = firstAudioWatch.withLock({ $0 }), watch.id == watchID,
+              isRecordingActive, isCurrentRecording(watch.recordingID),
+              let input = currentCaptureInput(), ObjectIdentifier(input) == inputID,
+              !hasReceivedFirstAudio else { return }
+        let recordingID = watch.recordingID
+        guard let preparedInput = watch.preparedInput else {
+            logger.error("The recording input delivered no audio; ending the recording")
+            failRecording(recordingID, error: .noAudioData)
+            return
+        }
+        disablePreparation(for: preparedInput, reason: "it started without delivering audio")
+        do {
+            if let engine = input as? AVAudioEngine {
+                try restartEngineWithRecovery(
+                    engine,
+                    label: "recording-no-audio-cold-fallback",
+                    shouldCancel: { [self] in !isCurrentRecording(recordingID) }
+                )
+            } else if let session = input as? AudioInputCaptureSession {
+                try replaceInputOnlySession(
+                    session,
+                    deviceID: preparedInput.deviceID,
+                    label: "recording-no-audio-cold-fallback"
+                )
+            }
+            watchForFirstAudio(recordingID: recordingID, preparedInput: nil)
+        } catch is CancellationError {
+            logger.info("Recording stopped while its input was restarting")
+        } catch {
+            logger.error("Cold start after a silent prepared input failed: \(error.localizedDescription, privacy: .public)")
+            failRecording(recordingID, error: Self.recordingError(from: error))
+        }
+    }
+
+    /// Replaces the session of a running recording. The old one stays in place until then, so a
+    /// stop that comes first is noticed.
+    private func replaceInputOnlySession(
+        _ session: AudioInputCaptureSession,
+        deviceID: AudioDeviceID,
+        label: String
+    ) throws {
+        stopCaptureSession(session)
+        let replacement = try makeStartedInputOnlySession(
+            deviceID: deviceID,
+            label: label,
+            shouldCancel: { [self] in currentCaptureInput() !== session }
+        )
+        let isInstalled = engineLock.withLock { () -> Bool in
+            guard inputCaptureSession === session else { return false }
+            inputCaptureSession = replacement
+            return true
+        }
+        guard isInstalled else {
+            stopCaptureSession(replacement)
+            throw CancellationError()
+        }
+    }
+
+    /// An engine that was replaced before the first audio still has to deliver it. Repeated
+    /// configuration changes do not extend the time a cold start has.
+    private func continueFirstAudioWatchAfterRestart(recordingID: UInt64) {
+        guard let watch = firstAudioWatch.withLock({ $0 }), watch.recordingID == recordingID,
+              !hasReceivedFirstAudio else { return }
+        watchForFirstAudio(
+            recordingID: recordingID,
+            preparedInput: nil,
+            deadline: watch.preparedInput == nil ? watch.deadline : nil
+        )
+    }
+
+    /// Returns the prepared input of a recording that is stopped after a while without audio. The
+    /// stop still waits for audio, so only its end shows whether the input stayed silent.
+    private func endFirstAudioWatch() -> PreparedInputID? {
+        let watch = firstAudioWatch.withLock { watch in
+            defer { watch = nil }
+            return watch
+        }
+        guard let watch,
+              DispatchTime.now() >= watch.armedAt + Self.minimumSilenceForPreparedInputFailure else { return nil }
+        return watch.preparedInput
     }
 
     private func handleRecoveryFailure(_ failure: AudioEngineRecoveryFailure) {
@@ -3014,20 +3300,39 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             }
         }
 
-        failActiveRecordingDueToRecovery(error)
+        failRecording(engineLock.withLock { recordingID }, error: error)
     }
 
-    private func failActiveRecordingDueToRecovery(_ error: AudioRecordingError) {
+    /// Ends the recording that a recovery belongs to. Starts use the same queue, so the next one
+    /// waits until the input, the buffer and the recovery audio of this one are dealt with. The
+    /// recovery queue must not wait here: an engine can post its configuration changes to it from
+    /// a start and block until they are handled.
+    private func failRecording(_ id: UInt64, error: AudioRecordingError) {
+        recordingStartQueue.async { [weak self] in
+            self?.failActiveRecordingDueToRecovery(error, recordingID: id)
+        }
+    }
+
+    /// Does nothing when a stop already took the input, or when another recording has started.
+    private func failActiveRecordingDueToRecovery(_ error: AudioRecordingError, recordingID id: UInt64) {
+        let capture = engineLock.withLock { () -> (engine: AVAudioEngine?, session: AudioInputCaptureSession?)? in
+            guard recordingID == id else { return nil }
+            recordingID &+= 1
+            let capture = (engine: audioEngine, session: inputCaptureSession)
+            audioEngine = nil
+            inputCaptureSession = nil
+            activeInputOnlyDeviceID = nil
+            startupConfigurationChangeGuard = nil
+            return capture
+        }
+        guard let capture else { return }
+        let engine = capture.engine
+        firstAudioWatch.withLock { $0 = nil }
         setRecordingActive(false)
         recoveryCoordinator.transitionToIdle()
         removeConfigurationObserver()
         outputVolumeGuard.captureBaselineIfNeeded()
-        let engine: AVAudioEngine? = engineLock.withLock {
-            let engine = audioEngine
-            audioEngine = nil
-            startupConfigurationChangeGuard = nil
-            return engine
-        }
+        if let session = capture.session { stopCaptureSession(session) }
         if let engine {
             teardownEngine(engine)
             engineTeardownRetainer.retain(engine, for: Self.engineTeardownRetentionInterval)
@@ -3035,7 +3340,8 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         outputVolumeGuard.restoreIfRaised(reason: "recording-recovery-failure")
         outputVolumeGuard.clear()
         inputActivationGuard.restore(reason: "recording-recovery-failure")
-        processingQueue.sync { }
+        processingQueue.sync { bluetoothInputStartupTracker.reset() }
+        resetAudioLevelPublishing()
         let recoveryURL = preserveActiveRecoveryRecording()
         let recoveryURLs = recoveryRecordingURLs
         clearRecordingBuffer()
@@ -3171,12 +3477,12 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         let engine = preparedInput.engine
         do {
             try throwIfRecordingStartCancelled(shouldCancel)
-            try validateTapInstallationPreconditions(
-                expected: preparedInput.tapFormat,
-                current: engine.inputNode.outputFormat(forBus: 0)
-            )
 
             if preparedInput.isStreaming {
+                try validateTapInstallationPreconditions(
+                    expected: preparedInput.tapFormat,
+                    current: engine.inputNode.outputFormat(forBus: 0)
+                )
                 // The engine has been running since it was armed. Reuse it as is and
                 // prepend what the ring buffer captured before the request.
                 guard engine.isRunning else {
@@ -3193,7 +3499,20 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             }
 
             let engineStartTime = CFAbsoluteTimeGetCurrent()
-            try engine.start()
+            try superviseEngineStart(
+                engine,
+                timeout: startTimeouts.prepared,
+                shouldCancel: shouldCancel
+            ) { [self] isAbandoned in
+                if engineStartOverride == nil {
+                    try validateTapInstallationPreconditions(
+                        expected: preparedInput.tapFormat,
+                        current: engine.inputNode.outputFormat(forBus: 0)
+                    )
+                }
+                try throwIfRecordingStartCancelled(isAbandoned)
+                try startEngine(engine)
+            }
             armStartupConfigurationChangeGuard(for: engine, expectedTapFormat: preparedInput.tapFormat)
             recoveryCoordinator.noteEngineStarted()
             let elapsedMs = (CFAbsoluteTimeGetCurrent() - engineStartTime) * 1000
@@ -3207,6 +3526,9 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             logger.warning(
                 "\(label, privacy: .public) prepared audio engine was stale; retrying with cold-start fallback: \(error.localizedDescription, privacy: .public)"
             )
+            if !preparedInput.isStreaming, PreparedInputFailurePolicy.disablesPreparation(after: error) {
+                disablePreparation(for: preparedInput.input, reason: error.localizedDescription)
+            }
         }
 
         if preparedInput.isStreaming {
@@ -3323,19 +3645,15 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         teardownEngine(engine)
         engineTeardownRetainer.retain(engine, for: Self.engineTeardownRetentionInterval)
 
-        do {
-            try startEngineWithRecovery(
-                replacementEngine,
-                label: label,
-                readinessDeadline: readinessDeadline,
-                shouldCancel: shouldCancel
-            )
-            if isRecordingActive {
-                finishBluetoothInputStartupIfNeeded()
-            }
-        } catch {
-            cleanupAfterFailedStart(replacementEngine)
-            throw error
+        // After a failure the start, the stop or `failRecording` cleans up, whichever owns the input.
+        try startEngineWithRecovery(
+            replacementEngine,
+            label: label,
+            readinessDeadline: readinessDeadline,
+            shouldCancel: shouldCancel
+        )
+        if isRecordingActive {
+            finishBluetoothInputStartupIfNeeded()
         }
     }
 
@@ -3349,6 +3667,12 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         shouldCancel: @escaping () -> Bool
     ) throws -> ConfiguredEngineCapture {
         try throwIfRecordingStartCancelled(shouldCancel)
+        if engineStartOverride != nil {
+            return ConfiguredEngineCapture(
+                tapFormat: AVAudioFormat(standardFormatWithSampleRate: Self.targetSampleRate, channels: 1)!,
+                bluetoothInputGeneration: nil
+            )
+        }
         let inputRoute = selectedEngineInputRoute
         // Set non-Bluetooth explicit inputs before reading the format so each retry sees fresh hardware state.
         // Bluetooth inputs are first activated as the system default input and then left to AVAudioEngine's
@@ -3474,7 +3798,6 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
 
         captureStreams.register(streamToken, for: engine)
         return ConfiguredEngineCapture(
-            inputNode: inputNode,
             tapFormat: tapFormat,
             bluetoothInputGeneration: bluetoothInputGeneration
         )
@@ -3488,17 +3811,29 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         bindsCurrentDefaultInput: Bool = false,
         shouldCancel: @escaping () -> Bool
     ) throws {
-        let configuredCapture = try configureEngineCapture(
+        let (configuredCapture, engineStartTime) = try superviseEngineStart(
             engine,
-            label: label,
-            readinessDeadline: readinessDeadline,
-            bindsCurrentDefaultInput: bindsCurrentDefaultInput,
+            timeout: startTimeouts.cold,
             shouldCancel: shouldCancel
-        )
-
-        let engineStartTime = CFAbsoluteTimeGetCurrent()
+        ) { [self] isAbandoned in
+            let configuredCapture = try configureEngineCapture(
+                engine,
+                label: label,
+                readinessDeadline: readinessDeadline,
+                bindsCurrentDefaultInput: bindsCurrentDefaultInput,
+                shouldCancel: { isAbandoned() || shouldCancel() }
+            )
+            try throwIfRecordingStartCancelled(isAbandoned)
+            let engineStartTime = CFAbsoluteTimeGetCurrent()
+            do {
+                try startEngine(engine)
+            } catch {
+                discardFailedEngineStart(engine)
+                throw error
+            }
+            return (configuredCapture, engineStartTime)
+        }
         do {
-            try engine.start()
             armStartupConfigurationChangeGuard(for: engine, expectedTapFormat: configuredCapture.tapFormat)
             // Open the post-start quiescence window so configuration-change
             // notifications caused by our own AudioUnitSetProperty / start
@@ -3518,9 +3853,66 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             let elapsedMs = (CFAbsoluteTimeGetCurrent() - engineStartTime) * 1000
             logger.info("\(label, privacy: .public) audio engine started in \(String(format: "%.1f", elapsedMs), privacy: .public)ms")
         } catch {
-            configuredCapture.inputNode.removeTap(onBus: 0)
+            discardFailedEngineStart(engine)
+            throw error
+        }
+    }
+
+    private func discardFailedEngineStart(_ engine: AVAudioEngine) {
+        if engineStartOverride == nil {
+            engine.inputNode.removeTap(onBus: 0)
             engine.stop()
-            retireCaptureStream(engine)
+        }
+        retireCaptureStream(engine)
+    }
+
+    private func startEngine(_ engine: AVAudioEngine) throws {
+        if let engineStartOverride {
+            try engineStartOverride(engine)
+        } else {
+            try engine.start()
+        }
+    }
+
+    /// Runs `work`, which sets up or starts `engine`, with a time limit. `teardownEngine` leaves an
+    /// engine whose `work` has not returned to it.
+    private func superviseEngineStart<Value>(
+        _ engine: AVAudioEngine,
+        timeout: TimeInterval,
+        shouldCancel: () -> Bool,
+        work: @escaping (_ isAbandoned: @escaping () -> Bool) throws -> Value
+    ) throws -> Value {
+        try startSupervisor.run(
+            engine,
+            timeout: timeout,
+            cancellationGrace: startTimeouts.cancellationGrace,
+            shouldCancel: shouldCancel,
+            work: work,
+            discard: { [self] _ in teardownPreparedEngine(engine) }
+        )
+    }
+
+    /// The same for an input-only session that `work` creates. `stream` stands for it meanwhile.
+    private func superviseSessionStart<Value>(
+        stream: CaptureStreamToken,
+        timeout: TimeInterval,
+        shouldCancel: () -> Bool,
+        session: @escaping (Value) -> AudioInputCaptureSession,
+        work: @escaping (_ isAbandoned: @escaping () -> Bool) throws -> Value
+    ) throws -> Value {
+        do {
+            return try startSupervisor.run(
+                stream,
+                timeout: timeout,
+                cancellationGrace: startTimeouts.cancellationGrace,
+                shouldCancel: shouldCancel,
+                work: work,
+                discard: { [self] value in
+                    if let value { stopCaptureSession(session(value)) }
+                }
+            )
+        } catch {
+            processingQueue.async { stream.retire() }
             throw error
         }
     }
@@ -3687,16 +4079,36 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     }
 
     private func stopCaptureSession(_ session: AudioInputCaptureSession) {
-        session.stop()
+        // A session must not be disposed of while its start is still running.
+        if !startSupervisor.abandon(session) { session.stop() }
         retireCaptureStream(session)
     }
 
     private func teardownEngine(_ engine: AVAudioEngine) {
         defer { retireCaptureStream(engine) }
+        guard !startSupervisor.abandon(engine) else { return }
         if let engineTeardownOverride {
             engineTeardownOverride(engine)
             return
         }
+        do {
+            // An engine whose input does not respond can block its stop as well.
+            try startSupervisor.run(
+                engine,
+                timeout: startTimeouts.teardown,
+                cancellationGrace: startTimeouts.teardown,
+                work: { [self] _ in stopEngine(engine) },
+                // The caller's retention began when the time was up, not when the stop returned.
+                discard: { [self] _ in
+                    engineTeardownRetainer.retain(engine, for: Self.engineTeardownRetentionInterval)
+                }
+            )
+        } catch {
+            logger.warning("An audio engine is still stopping after \(self.startTimeouts.teardown, privacy: .public)s; going on without it")
+        }
+    }
+
+    private func stopEngine(_ engine: AVAudioEngine) {
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         // The stopped engine is retained for a while, and with voice processing still enabled
@@ -3758,6 +4170,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         recoveryCoordinator.transitionToIdle()
         removeConfigurationObserver()
         engineLock.withLock {
+            recordingID &+= 1
             if audioEngine === engine {
                 audioEngine = nil
             }
@@ -3900,50 +4313,73 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         }
     }
 
-    private func startInputOnlyRecording(deviceID: AudioDeviceID, label: String) throws {
+    private func startInputOnlyRecording(
+        deviceID: AudioDeviceID,
+        label: String,
+        shouldCancel: @escaping () -> Bool
+    ) throws {
+        let session = try makeStartedInputOnlySession(deviceID: deviceID, label: label, shouldCancel: shouldCancel)
+        recoveryCoordinator.transitionToIdle()
+        removeConfigurationObserver()
+        engineLock.withLock {
+            audioEngine = nil
+            inputCaptureSession = session
+            activeInputOnlyDeviceID = deviceID
+            startupConfigurationChangeGuard = nil
+        }
+    }
+
+    private func makeStartedInputOnlySession(
+        deviceID: AudioDeviceID,
+        label: String,
+        shouldCancel: @escaping () -> Bool
+    ) throws -> AudioInputCaptureSession {
         do {
-            let inputFormat = try inputCaptureFactory.inputOnlyCaptureFormat(deviceID: deviceID)
-            guard let sliceConverter = AudioInputSliceConverter(
-                inputFormat: inputFormat,
-                targetSampleRate: Self.targetSampleRate
-            ) else {
-                throw AudioRecordingError.engineStartFailed("Cannot create input-only audio converter")
-            }
+            let stream = CaptureStreamToken()
+            return try superviseSessionStart(
+                stream: stream,
+                timeout: startTimeouts.cold,
+                shouldCancel: shouldCancel,
+                session: { $0 }
+            ) { [self] _ in
+                let inputFormat = try inputCaptureFactory.inputOnlyCaptureFormat(deviceID: deviceID)
+                guard let sliceConverter = AudioInputSliceConverter(
+                    inputFormat: inputFormat,
+                    targetSampleRate: Self.targetSampleRate
+                ) else {
+                    throw AudioRecordingError.engineStartFailed("Cannot create input-only audio converter")
+                }
 
-            // Slices arrive on processingQueue, so conversion and downstream processing
-            // stay on one serial queue and off the realtime IO thread.
-            let streamToken = CaptureStreamToken()
-            let session = try inputCaptureFactory.startInputOnlyCapture(
-                deviceID: deviceID,
-                label: label,
-                bufferSize: Self.captureTapFrames,
-                deliveryQueue: processingQueue
-            ) { [weak self] buffer in
-                self?.processInputOnlySlice(buffer, converter: sliceConverter, stream: streamToken)
-            }
-            captureStreams.register(streamToken, for: session)
-
-            recoveryCoordinator.transitionToIdle()
-            removeConfigurationObserver()
-            engineLock.withLock {
-                audioEngine = nil
-                inputCaptureSession = session
-                activeInputOnlyDeviceID = deviceID
-                startupConfigurationChangeGuard = nil
+                // Slices arrive on processingQueue, so conversion and downstream processing
+                // stay on one serial queue and off the realtime IO thread.
+                let session = try inputCaptureFactory.startInputOnlyCapture(
+                    deviceID: deviceID,
+                    label: label,
+                    bufferSize: Self.captureTapFrames,
+                    deliveryQueue: processingQueue
+                ) { [weak self] buffer in
+                    self?.processInputOnlySlice(buffer, converter: sliceConverter, stream: stream)
+                }
+                captureStreams.register(stream, for: session)
+                return session
             }
         } catch let error as SelectedInputDeviceError {
             throw mapSelectedInputDeviceError(error)
         } catch let error as AudioRecordingError {
             throw error
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             throw AudioRecordingError.engineStartFailed(error.localizedDescription)
         }
     }
 
     private func prepareInputOnlyRecording(
-        deviceID: AudioDeviceID,
-        label: String
+        _ input: PreparedInputID,
+        label: String,
+        stream: CaptureStreamToken
     ) throws -> PreparedInputOnlyCapture {
+        let deviceID = input.deviceID
         do {
             let inputFormat = try inputCaptureFactory.inputOnlyCaptureFormat(deviceID: deviceID)
             guard let sliceConverter = AudioInputSliceConverter(
@@ -3953,17 +4389,16 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
                 throw AudioRecordingError.engineStartFailed("Cannot create prepared input-only audio converter")
             }
 
-            let streamToken = CaptureStreamToken()
             let session = try inputCaptureFactory.prepareInputOnlyCapture(
                 deviceID: deviceID,
                 label: label,
                 bufferSize: Self.captureTapFrames,
                 deliveryQueue: processingQueue
             ) { [weak self] buffer in
-                self?.processInputOnlySlice(buffer, converter: sliceConverter, stream: streamToken)
+                self?.processInputOnlySlice(buffer, converter: sliceConverter, stream: stream)
             }
-            captureStreams.register(streamToken, for: session)
-            return PreparedInputOnlyCapture(session: session, deviceID: deviceID, format: inputFormat)
+            captureStreams.register(stream, for: session)
+            return PreparedInputOnlyCapture(session: session, input: input, format: inputFormat)
         } catch let error as SelectedInputDeviceError {
             throw mapSelectedInputDeviceError(error)
         } catch let error as AudioRecordingError {
@@ -3975,8 +4410,10 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
 
     private func startPreparedInputOnlyRecording(
         _ preparedInput: PreparedInputOnlyCapture,
-        label: String
+        label: String,
+        shouldCancel: @escaping () -> Bool
     ) throws {
+        let session = preparedInput.session
         do {
             let startTime = CFAbsoluteTimeGetCurrent()
             if preparedInput.isStreaming {
@@ -3991,7 +4428,21 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
                 guard currentFormat == preparedInput.format else {
                     throw AudioRecordingError.engineStartFailed("Input format changed since the capture was prepared")
                 }
-                try preparedInput.session.start()
+                do {
+                    try startSupervisor.run(
+                        session,
+                        timeout: startTimeouts.prepared,
+                        cancellationGrace: startTimeouts.cancellationGrace,
+                        shouldCancel: shouldCancel,
+                        work: { _ in try session.start() },
+                        discard: { _ in session.stop() }
+                    )
+                } catch {
+                    if PreparedInputFailurePolicy.disablesPreparation(after: error) {
+                        disablePreparation(for: preparedInput.input, reason: error.localizedDescription)
+                    }
+                    throw error
+                }
             }
             let elapsedMs = (CFAbsoluteTimeGetCurrent() - startTime) * 1000
             logger.info(
@@ -4010,13 +4461,16 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
                 handOffPrerollToRecording()
             }
         } catch let error as SelectedInputDeviceError {
-            stopCaptureSession(preparedInput.session)
+            stopCaptureSession(session)
             throw mapSelectedInputDeviceError(error)
         } catch let error as AudioRecordingError {
-            stopCaptureSession(preparedInput.session)
+            stopCaptureSession(session)
             throw error
+        } catch is CancellationError {
+            stopCaptureSession(session)
+            throw CancellationError()
         } catch {
-            stopCaptureSession(preparedInput.session)
+            stopCaptureSession(session)
             throw AudioRecordingError.engineStartFailed(error.localizedDescription)
         }
     }
@@ -4038,6 +4492,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         removeConfigurationObserver()
         let session: AudioInputCaptureSession? = engineLock.withLock {
             let session = inputCaptureSession
+            recordingID &+= 1
             inputCaptureSession = nil
             audioEngine = nil
             startupConfigurationChangeGuard = nil
@@ -4885,6 +5340,15 @@ extension AudioRecordingService {
         }
     }
 
+    /// Waits until the recovery that is running and the failure it reports are done.
+    func testingWaitForRecovery() async {
+        await withCheckedContinuation { continuation in
+            recoveryQueue.async { [recordingStartQueue] in
+                recordingStartQueue.async { continuation.resume() }
+            }
+        }
+    }
+
     func testingSetPreparedDefaultInput(
         _ engine: AVAudioEngine,
         deviceID: AudioDeviceID,
@@ -4894,11 +5358,15 @@ extension AudioRecordingService {
         engineLock.withLock {
             preparedDefaultInput = PreparedDefaultInput(
                 engine: engine,
-                defaultInputDeviceID: deviceID,
+                input: PreparedInputID(deviceID: deviceID, preparationKey: "id:\(deviceID)"),
                 tapFormat: format,
                 isStreaming: isStreaming
             )
         }
+    }
+
+    func testingHasPreparedDefaultInput() -> Bool {
+        engineLock.withLock { preparedDefaultInput != nil }
     }
 
     func testingHandlePrerollStreamFailure(reason: String, streamGeneration: UInt64?) {
@@ -5067,7 +5535,7 @@ extension AudioRecordingService {
     }
 
     func testingFailActiveRecordingDueToRecovery(_ error: AudioRecordingError) {
-        failActiveRecordingDueToRecovery(error)
+        failActiveRecordingDueToRecovery(error, recordingID: engineLock.withLock { recordingID })
     }
 }
 #endif

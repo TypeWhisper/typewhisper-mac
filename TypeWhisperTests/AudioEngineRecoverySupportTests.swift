@@ -5476,6 +5476,390 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
     }
 }
 
+/// Inputs that were set up ahead of a dictation but do not start, as with the microphone of a
+/// Studio Display (#2378). The failures are simulated; no test opens a real input.
+final class PreparedInputStartFallbackTests: XCTestCase {
+    private static let deviceID = AudioDeviceID(900)
+
+    /// Polls, because waiting on a semaphore here would count as a priority inversion.
+    private final class Gate: @unchecked Sendable {
+        private let isOpen = OSAllocatedUnfairLock(initialState: false)
+        var isOpened: Bool { isOpen.withLock { $0 } }
+        func open() { isOpen.withLock { $0 = true } }
+        func wait() { while !isOpen.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.005) } }
+    }
+
+    /// Stands in for `AVAudioEngine.start()`. The engines start in the order of `outcomes`.
+    private final class EngineStarts: @unchecked Sendable {
+        enum Outcome {
+            case success
+            case failure(OSStatus)
+            /// Blocks until `release()`, like a CoreAudio call that does not return.
+            case hang
+        }
+
+        private let lock = NSLock()
+        private var outcomes: [Outcome]
+        private var _started: [ObjectIdentifier] = []
+        private var _tornDown: [ObjectIdentifier] = []
+        private let gate = Gate()
+        var onStart: ((Int) -> Void)?
+
+        init(_ outcomes: [Outcome]) { self.outcomes = outcomes }
+
+        var started: [ObjectIdentifier] { lock.withLock { _started } }
+        var tornDown: [ObjectIdentifier] { lock.withLock { _tornDown } }
+
+        func start(_ engine: AVAudioEngine) throws {
+            let (outcome, number) = lock.withLock { () -> (Outcome, Int) in
+                _started.append(ObjectIdentifier(engine))
+                return (outcomes.isEmpty ? .success : outcomes.removeFirst(), _started.count)
+            }
+            onStart?(number)
+            switch outcome {
+            case .success: return
+            case .failure(let status): throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+            case .hang: gate.wait()
+            }
+        }
+
+        func tearDown(_ engine: AVAudioEngine) { lock.withLock { _tornDown.append(ObjectIdentifier(engine)) } }
+
+        func release() { gate.open() }
+    }
+
+    private let controller = FakeAudioInputDeviceDefaultController(defaultInputDeviceID: deviceID)
+
+    private func makeService(
+        _ starts: EngineStarts,
+        timeouts: AudioInputStartTimeouts = .init(prepared: 0.5, cold: 1, teardown: 0.2, cancellationGrace: 0.05)
+    ) -> AudioRecordingService {
+        turnOffMicrophonePrerollForThisTest()
+        addTeardownBlock { starts.release() }
+        let service = AudioRecordingService(
+            defaultInputController: controller,
+            inputTransportResolver: FakeAudioDeviceTransportResolver(
+                transports: [Self.deviceID: kAudioDeviceTransportTypeUSB]
+            )
+        )
+        service.hasMicrophonePermissionOverride = true
+        service.startTimeouts = timeouts
+        service.engineStartOverride = { try starts.start($0) }
+        service.engineTeardownOverride = { starts.tearDown($0) }
+        return service
+    }
+
+    private func prepare(_ service: AudioRecordingService) async -> Bool {
+        service.prepareRecordingInputIfEligible()
+        await service.testingWaitForScheduledRecordingInputPreparation()
+        return service.testingHasPreparedDefaultInput()
+    }
+
+    private func assertInputIsNotPreparedAgain(_ service: AudioRecordingService, line: UInt = #line) async {
+        _ = await service.stopRecording(policy: .immediate)
+        let isPrepared = await prepare(service)
+        XCTAssertFalse(isPrepared, line: line)
+    }
+
+    func testWorkingPreparedInputStaysPrepared() async throws {
+        let starts = EngineStarts([.success])
+        let service = makeService(starts)
+        let isPrepared = await prepare(service)
+        XCTAssertTrue(isPrepared)
+
+        try await service.startRecordingAsync()
+        service.testingProcessConvertedSamples([0.1, 0.2])
+        try await Task.sleep(for: .milliseconds(800))
+
+        XCTAssertTrue(service.isRecording)
+        XCTAssertEqual(starts.started.count, 1)
+        _ = await service.stopRecording(policy: .immediate)
+        let isPreparedAgain = await prepare(service)
+        XCTAssertTrue(isPreparedAgain)
+    }
+
+    func testPreparedInputThatFailsToStartFallsBackToAColdStart() async throws {
+        let starts = EngineStarts([.failure(0x3C), .success])
+        let service = makeService(starts)
+        let isPrepared = await prepare(service)
+        XCTAssertTrue(isPrepared)
+
+        try await service.startRecordingAsync()
+
+        XCTAssertTrue(service.isRecording)
+        XCTAssertEqual(starts.started.count, 2)
+        XCTAssertEqual(starts.tornDown, [starts.started[0]])
+        await assertInputIsNotPreparedAgain(service)
+    }
+
+    func testPreparedInputWhoseStartHangsFallsBackToAColdStart() async throws {
+        let starts = EngineStarts([.hang, .success])
+        let service = makeService(starts)
+        let isPrepared = await prepare(service)
+        XCTAssertTrue(isPrepared)
+
+        try await service.startRecordingAsync()
+
+        XCTAssertTrue(service.isRecording)
+        XCTAssertEqual(starts.started.count, 2)
+        XCTAssertEqual(starts.tornDown, [], "the hanging start still owns its engine")
+        starts.release()
+        let isTornDown = await waitUntil(timeout: 5) { starts.tornDown == [starts.started[0]] }
+        XCTAssertTrue(isTornDown)
+        XCTAssertTrue(service.isRecording)
+        await assertInputIsNotPreparedAgain(service)
+    }
+
+    func testPreparedInputWithoutAudioFallsBackToAColdStart() async throws {
+        let starts = EngineStarts([.success, .success])
+        let service = makeService(starts)
+        let isPrepared = await prepare(service)
+        XCTAssertTrue(isPrepared)
+
+        try await service.startRecordingAsync()
+        let didRestart = await waitUntil(timeout: 5) { starts.started.count == 2 }
+        XCTAssertTrue(didRestart)
+        service.testingProcessConvertedSamples([0.1, 0.2])
+        try await Task.sleep(for: .milliseconds(1200))
+
+        XCTAssertTrue(service.isRecording)
+        XCTAssertNil(service.recoveryError)
+        XCTAssertEqual(service.getCurrentBuffer(), [0.1, 0.2])
+        await assertInputIsNotPreparedAgain(service)
+    }
+
+    func testRecordingEndsWithAnErrorWhenTheColdStartDeliversNoAudioEither() async throws {
+        let starts = EngineStarts([.success, .success])
+        let service = makeService(starts)
+        let isPrepared = await prepare(service)
+        XCTAssertTrue(isPrepared)
+
+        try await service.startRecordingAsync()
+        let didFail = await waitUntil(timeout: 5) { service.recoveryError != nil }
+
+        XCTAssertTrue(didFail)
+        guard case .noAudioData = service.recoveryError else {
+            return XCTFail("Expected noAudioData, got \(String(describing: service.recoveryError))")
+        }
+        XCTAssertFalse(service.isRecording)
+        XCTAssertEqual(starts.started.count, 2)
+        XCTAssertEqual(Set(starts.tornDown), Set(starts.started))
+    }
+
+    func testStartEndsWithAnErrorWhenTheColdStartHangsTooAndTheNextOneWorks() async throws {
+        let starts = EngineStarts([.hang, .hang, .success])
+        let service = makeService(starts)
+        let isPrepared = await prepare(service)
+        XCTAssertTrue(isPrepared)
+
+        do {
+            try await service.startRecordingAsync()
+            XCTFail("Expected an error")
+        } catch AudioRecordingService.AudioRecordingError.engineStartFailed {}
+        XCTAssertFalse(service.isRecording)
+
+        // The hanging calls never returned.
+        try await service.startRecordingAsync()
+        XCTAssertTrue(service.isRecording)
+        XCTAssertEqual(starts.started.count, 3)
+        _ = await service.stopRecording(policy: .immediate)
+    }
+
+    func testCancelledStartDoesNotWaitForAHangingInput() async throws {
+        let starts = EngineStarts([.hang, .success])
+        let service = makeService(starts, timeouts: .init(prepared: 30, cold: 30, cancellationGrace: 0.05))
+        let isPrepared = await prepare(service)
+        XCTAssertTrue(isPrepared)
+        let start = service.beginRecordingStart(requestUptimeNanoseconds: DispatchTime.now().uptimeNanoseconds)
+        let isHanging = await waitUntil(timeout: 5) { starts.started.count == 1 }
+        XCTAssertTrue(isHanging)
+
+        service.cancelPendingRecordingStart()
+        do {
+            try await start.value
+            XCTFail("Expected a cancellation")
+        } catch is CancellationError {}
+
+        try await service.startRecordingAsync()
+        XCTAssertTrue(service.isRecording)
+        _ = await service.stopRecording(policy: .immediate)
+    }
+
+    func testInputUnpluggedDuringAHangingStartEndsWithAnError() async throws {
+        let starts = EngineStarts([
+            .hang, .failure(kAudioHardwareBadDeviceError), .failure(kAudioHardwareBadDeviceError),
+            .failure(kAudioHardwareBadDeviceError), .failure(kAudioHardwareBadDeviceError),
+        ])
+        let service = makeService(starts)
+        let isPrepared = await prepare(service)
+        XCTAssertTrue(isPrepared)
+        starts.onStart = { [controller] number in
+            if number == 1 { _ = controller.setDefaultInputDeviceID(AudioDeviceID(0)) }
+        }
+
+        do {
+            try await service.startRecordingAsync()
+            XCTFail("Expected an error")
+        } catch AudioRecordingService.AudioRecordingError.engineStartFailed {}
+        XCTAssertFalse(service.isRecording)
+    }
+
+    func testStopDuringTheColdRestartDoesNotLeaveAnEngineRunning() async throws {
+        let starts = EngineStarts([.success, .hang])
+        let service = makeService(starts, timeouts: .init(prepared: 0.5, cold: 30, teardown: 0.2, cancellationGrace: 0.05))
+        let isPrepared = await prepare(service)
+        XCTAssertTrue(isPrepared)
+        try await service.startRecordingAsync()
+        let isRestarting = await waitUntil(timeout: 5) { starts.started.count == 2 }
+        XCTAssertTrue(isRestarting)
+
+        _ = await service.stopRecording(policy: .immediate)
+
+        XCTAssertFalse(service.isRecording)
+        XCTAssertNil(service.recoveryError)
+        starts.release()
+        let areTornDown = await waitUntil(timeout: 5) { Set(starts.tornDown) == Set(starts.started) }
+        XCTAssertTrue(areTornDown)
+    }
+
+    func testStoppedRecordingWithoutAudioCountsAgainstItsPreparedInputOnlyIfNoneArrivesInTheGrace() async throws {
+        for audioArrives in [true, false] {
+            let service = makeService(EngineStarts([.success]), timeouts: .init(prepared: 30, cold: 30))
+            let isPrepared = await prepare(service)
+            XCTAssertTrue(isPrepared)
+            try await service.startRecordingAsync()
+            try await Task.sleep(for: .milliseconds(1100))
+
+            async let stopped = service.stopRecording(
+                policy: .finalizeShortSpeech(maxExtraCapture: audioArrives ? 10 : 0.06)
+            )
+            if audioArrives {
+                try await Task.sleep(for: .milliseconds(200))
+                service.testingProcessConvertedSamples(Array(repeating: 0.1, count: 1_600))
+            }
+            let samples = await stopped
+
+            XCTAssertEqual(samples.isEmpty, !audioArrives)
+            let isPreparedAgain = await prepare(service)
+            XCTAssertEqual(isPreparedAgain, audioArrives)
+        }
+    }
+
+    /// The UID is gone while the device is unplugged, and it is the same once it is back.
+    func testInputUnpluggedWhileItFailsIsStillRecognizedAfterReconnecting() async throws {
+        for hangs in [true, false] {
+            controller.deviceUIDs = [Self.deviceID: "display"]
+            let starts = EngineStarts([hangs ? .hang : .success, .success])
+            let service = makeService(starts)
+            let isPrepared = await prepare(service)
+            XCTAssertTrue(isPrepared)
+            controller.deviceUIDs = [:]
+
+            try await service.startRecordingAsync()
+            let didRestart = await waitUntil(timeout: 5) { starts.started.count == 2 }
+            XCTAssertTrue(didRestart)
+            service.testingProcessConvertedSamples([0.1])
+            controller.deviceUIDs = [Self.deviceID: "display"]
+
+            await assertInputIsNotPreparedAgain(service)
+        }
+    }
+
+    private func makeServiceWithSelectedInput(
+        _ factory: FakeAudioInputCaptureFactory,
+        timeouts: AudioInputStartTimeouts = .init(prepared: 0.5, cold: 1, cancellationGrace: 0.05)
+    ) async throws -> (service: AudioRecordingService, prepared: FakeAudioInputCaptureSession) {
+        turnOffMicrophonePrerollForThisTest()
+        let service = AudioRecordingService(
+            inputCaptureFactory: factory,
+            defaultInputController: controller,
+            inputTransportResolver: FakeAudioDeviceTransportResolver(
+                transports: [Self.deviceID: kAudioDeviceTransportTypeUSB]
+            )
+        )
+        service.hasMicrophonePermissionOverride = true
+        service.inputAvailabilityOverride = { _ in true }
+        service.startTimeouts = timeouts
+        service.configureInputSelection(
+            deviceID: Self.deviceID,
+            hasExplicitDeviceSelection: true,
+            usesBluetoothTransport: false
+        )
+        service.prepareRecordingInputIfEligible()
+        await service.testingWaitForScheduledRecordingInputPreparation()
+        return (service, try XCTUnwrap(factory.createdSessions.first))
+    }
+
+    func testSelectedInputWhoseStartHangsOrStaysSilentFallsBackToAColdStart() async throws {
+        for hangs in [true, false] {
+            let factory = FakeAudioInputCaptureFactory()
+            let (service, prepared) = try await makeServiceWithSelectedInput(factory)
+            let gate = Gate()
+            if hangs { prepared.startHook = { gate.wait() } }
+
+            try await service.startRecordingAsync()
+            // The cold session delivers through its own converter and stream.
+            let didStartCold = await waitUntil(timeout: 5) { factory.createdSessions.count == 2 }
+            XCTAssertTrue(didStartCold)
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: factory.inputFormat, frameCapacity: 9_600))
+            buffer.frameLength = 9_600
+            for channel in 0..<Int(factory.inputFormat.channelCount) {
+                buffer.floatChannelData?[channel].update(repeating: 0.25, count: 9_600)
+            }
+            let deliver = try XCTUnwrap(factory.bufferHandlers.last)
+            let hasAudio = await waitUntil(timeout: 5) {
+                deliver(buffer)
+                return !service.getCurrentBuffer().isEmpty
+            }
+            XCTAssertTrue(hasAudio)
+            XCTAssertTrue(service.isRecording)
+            XCTAssertEqual(prepared.stopCalls, hangs ? 0 : 1)
+            gate.open()
+            let didStop = await waitUntil(timeout: 5) { prepared.stopCalls == 1 }
+            XCTAssertTrue(didStop)
+
+            _ = await service.stopRecording(policy: .immediate)
+            XCTAssertEqual(factory.createdSessions.last?.stopCalls, 1)
+            service.prepareRecordingInputIfEligible()
+            await service.testingWaitForScheduledRecordingInputPreparation()
+            XCTAssertFalse(service.testingHasPreparedInputOnlyCapture(deviceID: Self.deviceID))
+        }
+    }
+
+    func testFailedColdRestartOfAStoppedRecordingLeavesTheNextOneAlone() async throws {
+        let factory = FakeAudioInputCaptureFactory()
+        // The long grace lets the restart fail by itself before it notices the stop.
+        let (service, _) = try await makeServiceWithSelectedInput(
+            factory,
+            timeouts: .init(prepared: 0.5, cold: 30, cancellationGrace: 30)
+        )
+        let isBlocked = Gate()
+        let gate = Gate()
+        addTeardownBlock { gate.open() }
+        factory.startCaptureHook = {
+            isBlocked.open()
+            gate.wait()
+            throw CoreAudioHALInputOperationError(operation: "start", status: 0x3C)
+        }
+        try await service.startRecordingAsync()
+        let isRestarting = await waitUntil(timeout: 5) { isBlocked.isOpened }
+        XCTAssertTrue(isRestarting)
+        _ = await service.stopRecording(policy: .immediate)
+        factory.startCaptureHook = nil
+
+        try await service.startRecordingAsync()
+        service.testingProcessConvertedSamples([0.1, 0.2])
+        gate.open()
+        await service.testingWaitForRecovery()
+
+        XCTAssertTrue(service.isRecording)
+        XCTAssertNil(service.recoveryError)
+        XCTAssertEqual(service.getCurrentBuffer(), [0.1, 0.2])
+        _ = await service.stopRecording(policy: .immediate)
+        XCTAssertEqual(factory.createdSessions.last?.stopCalls, 1)
+    }
+}
+
 final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
     func testInputOnlyCaptureCapsMultichannelHardwareToStereoClientFormat() {
         XCTAssertEqual(CoreAudioHALInputCaptureSession.testingInputOnlyCaptureChannelCount(for: 1), 1)
@@ -7906,8 +8290,12 @@ private final class FakeAudioInputCaptureSession: AudioInputCaptureSession, @unc
         self.startError = startError
     }
 
+    /// Runs in `start()`, which can block here like a CoreAudio call.
+    var startHook: (() -> Void)?
+
     func start() throws {
         lock.withLock { _startCalls += 1 }
+        startHook?()
         if let startError { throw startError }
     }
 
@@ -7937,6 +8325,7 @@ private final class FakeAudioInputCaptureFactory: AudioInputCaptureFactory, @unc
     private var _deviceErrors: [AudioDeviceID: Error] = [:]
     private var _changedInputFormat: AVAudioFormat?
     private var _prepareHook: (() -> Void)?
+    private var _startCaptureHook: (() throws -> Void)?
     private var _inputFormatCalls: [AudioDeviceID] = []
     private var _validateCalls: [ValidateCall] = []
     private var _prepareCalls: [StartCall] = []
@@ -7977,6 +8366,11 @@ private final class FakeAudioInputCaptureFactory: AudioInputCaptureFactory, @unc
     var prepareHook: (() -> Void)? {
         get { lock.withLock { _prepareHook } }
         set { lock.withLock { _prepareHook = newValue } }
+    }
+    /// Runs in `startInputOnlyCapture`, which can block or fail here like a CoreAudio call.
+    var startCaptureHook: (() throws -> Void)? {
+        get { lock.withLock { _startCaptureHook } }
+        set { lock.withLock { _startCaptureHook = newValue } }
     }
     var inputFormatCalls: [AudioDeviceID] { lock.withLock { _inputFormatCalls } }
     var validateCalls: [ValidateCall] { lock.withLock { _validateCalls } }
@@ -8043,6 +8437,7 @@ private final class FakeAudioInputCaptureFactory: AudioInputCaptureFactory, @unc
             return _deviceErrors[deviceID] ?? _startError
         }
         if let error { throw error }
+        try startCaptureHook?()
         let session = FakeAudioInputCaptureSession()
         lock.withLock {
             _createdSessions.append(session)
