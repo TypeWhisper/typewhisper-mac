@@ -255,12 +255,12 @@ struct LicenseSettingsView: View {
                 name: localizedAppText("Enterprise", de: "Unternehmensplan"),
                 price: monthlyPrice(.enterprise),
                 priceUnit: perMonth,
-                audience: localizedAppText("For organizations", de: "Für Organisationen"),
+                audience: localizedAppText("Organizations up to 50 devices", de: "Organisationen bis 50 Geräte"),
                 facts: [
                     localizedAppText("Up to 50 devices", de: "Bis zu 50 Geräte"),
                     localizedAppText("Everything in Team included", de: "Alles aus Team enthalten"),
-                    localizedAppText("Reply within one business day", de: "Antwort innerhalb eines Arbeitstags"),
-                    localizedAppText("Help with rollout and security reviews", de: "Hilfe bei Rollout und Security-Reviews"),
+                    localizedAppText("Help with the rollout", de: "Hilfe beim Rollout"),
+                    localizedAppText("Answers for security and privacy reviews", de: "Antworten für Sicherheits- und Datenschutzprüfungen"),
                 ],
                 selected: license.usageIntent == .enterprise,
                 isLicensed: licensedTier == .enterprise,
@@ -985,8 +985,8 @@ struct LicenseSettingsView: View {
             )
         case (.enterprise, .monthly):
             return localizedAppText(
-                "Recurring plan for up to 50 devices with faster support.",
-                de: "Wiederkehrender Plan für bis zu 50 Geräte mit schnellerem Support."
+                "Recurring plan for up to 50 devices with priority support.",
+                de: "Wiederkehrender Plan für bis zu 50 Geräte mit bevorzugtem Support."
             )
         case (.enterprise, .yearly):
             return localizedAppText(
