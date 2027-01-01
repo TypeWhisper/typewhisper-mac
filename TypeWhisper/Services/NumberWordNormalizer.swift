@@ -252,6 +252,9 @@ enum NumberWordNormalizer {
         var isOne: Bool { isSingleDigit && words.magnitude == 1 }
     }
 
+    /// How many words the number at the end of "between … and …" may have.
+    private static let maximumRangeEndWords = 16
+
     /// What one pass over a text remembers.
     private struct LatinState {
         /// A number candidate runs from a word to the next punctuation, so every word takes part in many
@@ -645,14 +648,24 @@ enum NumberWordNormalizer {
             normalizedWord(at: $0.tokenIndex, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords)
         }
 
-        /// Whether the "and" of "between … and …" is still to come, as in "between one hundred and fifty dollars and …".
-        func endsRange(behind count: Int) -> Bool {
-            (count..<min(count + 4, words.count)).contains { index in
-                guard words[index] == "and" else { return false }
-                if index == count { return true }
-                let next = candidates[index].tokenIndex + 2
-                return tokens.indices.contains(next) && (tokens[next].isDigit
-                    || index + 1 < words.count && wordParser.value(of: words[index + 1]) != nil)
+        /// The value of the number, in words or digits, right behind the word at `index`.
+        func value(behind index: Int) -> Int? {
+            let next = candidates[index].tokenIndex + 2
+            guard tokens.indices.contains(next) else { return nil }
+            if tokens[next].isDigit { return Int(tokens[next].text) }
+            return wordParser.parse(Array(words.dropFirst(index + 1).prefix(maximumRangeEndWords)))?.magnitude
+        }
+
+        /// Whether the "and" of "between … and …" is still to come behind `number`, as in "between one hundred and
+        /// fifty dollars per night and two hundred dollars". `first` is the part of `number` before its own "and".
+        func endsRange(behind number: ParsedWords, startingWith first: ParsedWords) -> Bool {
+            if number.consumedWords < words.count, words[number.consumedWords] == "and" { return true }
+            guard let firstValue = first.magnitude, let numberValue = number.magnitude else { return false }
+            // "fifty" cannot end a range that starts with "one hundred", so any number behind a later "and" does. "One
+            // thousand" can, and "between one hundred and one thousand people came and two left" has no other end.
+            let canEndRange = value(behind: first.consumedWords).map { $0 > firstValue } == true
+            return words.indices.dropFirst(number.consumedWords).contains { index in
+                words[index] == "and" && value(behind: index).map { !canEndRange || $0 > numberValue } == true
             }
         }
 
@@ -670,9 +683,11 @@ enum NumberWordNormalizer {
                   normalizedWord(
                       at: index - 2, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords
                   ) == "between",
-                  !endsRange(behind: number.consumedWords) {
+                  let first = EnglishNumberWordParser.parse(normalizedWords: words, joinsAnd: false),
+                  first.consumedWords < number.consumedWords,
+                  !endsRange(behind: number, startingWith: first) {
             // "between one hundred and one thousand": the "and" separates two numbers.
-            parsed = EnglishNumberWordParser.parse(normalizedWords: words, joinsAnd: false)
+            parsed = first
         }
 
         if let parsed, parsed.consumedWords > 0, parsed.consumedWords <= words.count {
