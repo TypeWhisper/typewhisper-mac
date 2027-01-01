@@ -57,7 +57,8 @@ enum EnglishNumberWordParser {
     }
 
     /// Parses words that already went through `normalizeWord`.
-    static func parse(normalizedWords: [String]) -> NumberWordNormalizer.ParsedWords? {
+    /// - Parameter joinsAnd: Whether "and" may link the parts of one number, as in "one hundred and five".
+    static func parse(normalizedWords: [String], joinsAnd: Bool = true) -> NumberWordNormalizer.ParsedWords? {
         guard !normalizedWords.isEmpty else { return nil }
 
         // A long run of bare single digits is a sequence ("one nine eight four"
@@ -76,15 +77,13 @@ enum EnglishNumberWordParser {
             guard index < normalizedWords.count else { return nil }
         }
 
-        if let integer = parseInteger(normalizedWords, startingAt: index) {
+        if let integer = parseInteger(normalizedWords, startingAt: index, joinsAnd: joinsAnd) {
             index = integer.nextIndex
 
-            // "twenty" + "eighth" -> 28th, "thirty" + "first" -> 31st.
-            if integer.value > 0, integer.value % 10 == 0,
-               index < normalizedWords.count,
-               let unit = ordinalUnitValues[normalizedWords[index]] {
+            if index < normalizedWords.count,
+               let tail = ordinalTail(normalizedWords[index], after: integer.value) {
                 index += 1
-                return makeResult(integer.value + unit, ordinal: true, isNegative: isNegative, consumedWords: index)
+                return makeResult(integer.value + tail, ordinal: true, isNegative: isNegative, consumedWords: index)
             }
 
             var replacement = "\(integer.value)"
@@ -159,7 +158,16 @@ enum EnglishNumberWordParser {
         if isNegative {
             replacement = "-" + replacement
         }
-        return NumberWordNormalizer.ParsedWords(value: replacement, consumedWords: consumedWords)
+        return NumberWordNormalizer.ParsedWords(value: replacement, consumedWords: consumedWords, isOrdinal: ordinal)
+    }
+
+    /// The ordinal that completes a cardinal: "twenty" + "eighth" -> 28th, "one hundred" + "twentieth" -> 120th.
+    /// Ten takes no unit, so "ten second" is not an ordinal.
+    private static func ordinalTail(_ word: String, after value: Int) -> Int? {
+        guard value > 0, value % 10 == 0, value % 100 != 10 else { return nil }
+        if let unit = ordinalUnitValues[word] { return unit }
+        guard value % 100 == 0, let ordinal = standaloneOrdinalValues[word], ordinal < 100 else { return nil }
+        return ordinal
     }
 
     private static func ordinalSuffix(_ value: Int) -> String {
@@ -173,51 +181,67 @@ enum EnglishNumberWordParser {
         }
     }
 
-    private static func parseInteger(_ words: [String], startingAt startIndex: Int) -> (value: Int, nextIndex: Int)? {
-        guard var group = parseGroup(words, startingAt: startIndex) else { return nil }
+    private static func parseInteger(
+        _ words: [String],
+        startingAt startIndex: Int,
+        joinsAnd: Bool
+    ) -> (value: Int, nextIndex: Int)? {
+        guard let first = parseGroup(words, startingAt: startIndex, joinsAnd: joinsAnd) else { return nil }
         var total = 0
-        var current = group.value
-        var index = group.nextIndex
-        var consumedScale = false
+        var current = first.value
+        var index = first.nextIndex
+        var lastScale: Int?
+        var largestScale = 0
+        var afterLargestScale = (value: 0, nextIndex: 0)
 
-        while index < words.count {
-            guard let scale = scaleValues[words[index]] else { break }
-            total += current * scale
+        while index < words.count, let scale = scaleValues[words[index]] {
+            if let lastScale, scale > lastScale {
+                // In "five thousand million six thousand million" a second number starts behind the first "million".
+                guard scale > largestScale else { return afterLargestScale }
+                // "two thousand million": the larger scale counts everything before it.
+                total = (total + current) * scale
+            } else {
+                total += current * scale
+            }
+            lastScale = scale
             current = 0
-            consumedScale = true
             index += 1
-
-            if index < words.count, words[index] == "and" {
-                index += 1
+            if scale > largestScale {
+                largestScale = scale
+                afterLargestScale = (total, index)
             }
 
-            if let nextGroup = parseGroup(words, startingAt: index) {
-                group = nextGroup
+            let groupIndex = joinsAnd ? indexAfterAnd(words, at: index) : index
+            if let group = parseGroup(words, startingAt: groupIndex, joinsAnd: joinsAnd) {
+                // In "two thousand three thousand" a second number starts here.
+                if group.nextIndex < words.count, scaleValues[words[group.nextIndex]] == scale { break }
                 current = group.value
                 index = group.nextIndex
+            } else {
+                index = groupIndex
             }
         }
 
-        let value = consumedScale ? total + current : current
-        return (value, index)
+        return (total + current, index)
     }
 
-    private static func parseGroup(_ words: [String], startingAt startIndex: Int) -> (value: Int, nextIndex: Int)? {
+    private static func parseGroup(
+        _ words: [String],
+        startingAt startIndex: Int,
+        joinsAnd: Bool
+    ) -> (value: Int, nextIndex: Int)? {
         guard startIndex < words.count else { return nil }
         var index = startIndex
         var value = 0
         var consumed = false
 
-        if let base = smallNumberValue(words[index]),
-           index + 1 < words.count,
-           words[index + 1] == "hundred" {
+        if isHundredCount(words, at: index), let base = smallNumberValue(words[index]) {
             value = base * 100
             index += 2
             consumed = true
-
-            if index < words.count, words[index] == "and" {
-                index += 1
-            }
+            if joinsAnd, !isHundredCount(words, at: index + 1) { index = indexAfterAnd(words, at: index) }
+            // In "two hundred three hundred" a second number starts here.
+            if isHundredCount(words, at: index) { return (value, index) }
         }
 
         if index < words.count, let tens = tensValues[words[index]] {
@@ -236,6 +260,21 @@ enum EnglishNumberWordParser {
         }
 
         return consumed ? (value, index) : nil
+    }
+
+    /// Steps over an "and" only when it leads to the rest of the same number, so that
+    /// "one hundred and counting" keeps its "and".
+    private static func indexAfterAnd(_ words: [String], at index: Int) -> Int {
+        let next = index + 1
+        guard next < words.count, words[index] == "and" else { return index }
+        let word = words[next]
+        let continuesNumber = smallNumberValue(word) != nil || tensValues[word] != nil
+            || ordinalUnitValues[word] != nil || standaloneOrdinalValues[word].map { $0 < 100 } == true
+        return continuesNumber ? next : index
+    }
+
+    private static func isHundredCount(_ words: [String], at index: Int) -> Bool {
+        index + 1 < words.count && words[index + 1] == "hundred" && smallNumberValue(words[index]) != nil
     }
 
     private static func parseDecimalDigits(_ words: [String], startingAt startIndex: Int) -> (digits: String, nextIndex: Int) {

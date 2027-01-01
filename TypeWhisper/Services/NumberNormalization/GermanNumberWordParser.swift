@@ -59,63 +59,45 @@ enum GermanNumberWordParser {
 
     private static func parseInteger(_ words: [String], startingAt startIndex: Int) -> (value: Int, nextIndex: Int)? {
         guard startIndex < words.count else { return nil }
-        var total = 0
-        var current = 0
+        var number = NumberWordAccumulator()
         var index = startIndex
-        var consumed = false
-        var lastWasPlainSmallNumber = false
 
-        while index < words.count {
+        parsing: while index < words.count {
             let word = words[index]
 
             if word == "und",
-               current > 0,
-               current < 10,
                index + 1 < words.count,
-               let tenValue = tens[words[index + 1]] {
-                current += tenValue
+               let tenValue = tens[words[index + 1]],
+               number.addTensAfterUnit(tenValue) {
                 index += 2
-                consumed = true
-                lastWasPlainSmallNumber = false
+                number.advance(to: index)
                 continue
             }
 
             if word == "hundert" {
-                current = max(current, 1) * 100
+                guard number.applyHundred() else { break parsing }
                 index += 1
-                consumed = true
-                lastWasPlainSmallNumber = false
+                number.advance(to: index)
                 continue
             }
 
             if ["tausend", "million", "millionen"].contains(word) {
                 // "Millionen" always counts something said before it. Without a number word there, as in
                 // "200 Millionen" or "Millionen Menschen", it is not a number on its own.
-                if word == "millionen", !consumed { break }
-                let scale = word == "tausend" ? 1_000 : 1_000_000
-                total += max(current, 1) * scale
-                current = 0
+                if word == "millionen", !number.isStarted { break parsing }
+                guard number.applyScale(word == "tausend" ? 1_000 : 1_000_000) else { break parsing }
                 index += 1
-                consumed = true
-                lastWasPlainSmallNumber = false
+                number.advance(to: index)
                 continue
             }
 
-            let allowsArticleOne = allowsArticleOne(at: index, in: words)
-            guard let value = parseCompound(word, allowArticleOne: allowsArticleOne) else { break }
-
-            if lastWasPlainSmallNumber, value < 10 {
-                break
-            }
-
-            current += value
+            guard let value = parseCompound(word, allowArticleOne: allowsArticleOne(at: index, in: words)),
+                  number.add(value) else { break parsing }
             index += 1
-            consumed = true
-            lastWasPlainSmallNumber = value < 10 && !allowsArticleOne
+            number.advance(to: index)
         }
 
-        guard consumed else { return nil }
-        return (total + current, index)
+        return number.result
     }
 
     private static func parseDecimalDigits(_ words: [String], startingAt startIndex: Int) -> (digits: String, nextIndex: Int) {
@@ -199,7 +181,11 @@ enum GermanNumberWordParser {
 
     private static func allowsArticleOne(at index: Int, in words: [String]) -> Bool {
         guard index + 1 < words.count else { return false }
-        return ["hundert", "tausend", "million", "millionen"].contains(words[index + 1])
+        if ["hundert", "tausend", "million", "millionen"].contains(words[index + 1]) { return true }
+        // "ein Komma fünf" and "ein und zwanzig", but not "ein Komma setzen".
+        guard words[index] == "ein", index + 2 < words.count else { return false }
+        return (words[index + 1] == "komma" && digitValue(words[index + 2]) != nil)
+            || (words[index + 1] == "und" && tens[words[index + 2]] != nil)
     }
 
     private static let wordLocale = Locale(identifier: "de_DE")

@@ -46,7 +46,11 @@ enum SpanishNumberWordParser {
             guard index < normalizedWords.count else { return nil }
         }
 
-        guard let integer = parseInteger(normalizedWords, startingAt: index, allowLeadingArticleOne: isNegative) else {
+        guard let integer = parseInteger(
+            normalizedWords,
+            startingAt: index,
+            allowLeadingArticleOne: isNegative || startsWithOneDecimal(at: index, in: normalizedWords)
+        ) else {
             return nil
         }
         index = integer.nextIndex
@@ -75,65 +79,32 @@ enum SpanishNumberWordParser {
         allowLeadingArticleOne: Bool
     ) -> (value: Int, nextIndex: Int)? {
         guard startIndex < words.count else { return nil }
-        var total = 0
-        var current = 0
+        var number = NumberWordAccumulator()
         var index = startIndex
-        var consumed = false
-        var lastWasPlainSmallNumber = false
 
-        while index < words.count {
+        parsing: while index < words.count {
             let word = words[index]
-
             if ["millon", "millones"].contains(word) {
-                total += max(current, 1) * 1_000_000
-                current = 0
+                guard number.applyScale(1_000_000) else { break parsing }
                 index += 1
-                consumed = true
-                lastWasPlainSmallNumber = false
-                continue
-            }
-
-            if word == "mil" {
-                total += max(current, 1) * 1_000
-                current = 0
+            } else if word == "mil" {
+                guard number.applyScale(1_000) else { break parsing }
                 index += 1
-                consumed = true
-                lastWasPlainSmallNumber = false
-                continue
-            }
-
-            if let hundred = hundredValues[word] {
-                current += hundred
+            } else if let hundred = hundredValues[word] {
+                guard number.add(hundred) else { break parsing }
                 index += 1
-                consumed = true
-                lastWasPlainSmallNumber = false
-                continue
+            } else {
+                let allowArticleOne = (index == startIndex && allowLeadingArticleOne)
+                    || number.takesUnit
+                    || (index + 1 < words.count && ["mil", "millon", "millones"].contains(words[index + 1]))
+                guard let segment = parseUnderHundred(words, startingAt: index, allowArticleOne: allowArticleOne),
+                      number.add(segment.value) else { break parsing }
+                index = segment.nextIndex
             }
-
-            let allowArticleOne = allowsArticleOne(
-                at: index,
-                in: words,
-                startIndex: startIndex,
-                allowLeadingArticleOne: allowLeadingArticleOne,
-                current: current,
-                total: total
-            )
-            guard let segment = parseUnderHundred(words, startingAt: index, allowArticleOne: allowArticleOne) else {
-                break
-            }
-
-            if lastWasPlainSmallNumber, segment.value < 10 {
-                break
-            }
-
-            current += segment.value
-            index = segment.nextIndex
-            consumed = true
-            lastWasPlainSmallNumber = segment.value < 10 && !allowArticleOne
+            number.advance(to: index)
         }
 
-        guard consumed else { return nil }
-        return (total + current, index)
+        return number.result
     }
 
     private static func parseUnderHundred(
@@ -216,24 +187,12 @@ enum SpanishNumberWordParser {
         return value
     }
 
-    private static func allowsArticleOne(
-        at index: Int,
-        in words: [String],
-        startIndex: Int,
-        allowLeadingArticleOne: Bool,
-        current: Int,
-        total: Int
-    ) -> Bool {
-        if index == startIndex, allowLeadingArticleOne {
-            return true
-        }
-
-        if current >= 100 || total > 0 {
-            return true
-        }
-
-        guard index + 1 < words.count else { return false }
-        return ["mil", "millon", "millones"].contains(words[index + 1])
+    /// "uno coma cinco" is a number, "una coma" is not.
+    private static func startsWithOneDecimal(at index: Int, in words: [String]) -> Bool {
+        index + 2 < words.count
+            && ["un", "uno"].contains(words[index])
+            && words[index + 1] == "coma"
+            && unitValue(words[index + 2], allowArticleOne: true) != nil
     }
 
     private static let wordLocale = Locale(identifier: "es_ES")

@@ -67,74 +67,41 @@ enum DutchNumberWordParser {
         allowLeadingArticleOne: Bool
     ) -> (value: Int, nextIndex: Int)? {
         guard startIndex < words.count else { return nil }
-        var total = 0
-        var current = 0
+        var number = NumberWordAccumulator()
         var index = startIndex
-        var consumed = false
-        var lastWasPlainSmallNumber = false
 
-        while index < words.count {
+        parsing: while index < words.count {
             let word = words[index]
-
-            if word == "en",
-               let remainder = parseOptionalAndRemainder(words, startingAt: index, current: current, total: total) {
-                current += remainder.value
+            if word == "en" {
+                // "honderd en vijf" is one number, "twee en drie" are two.
+                guard number.takesUnit,
+                      index + 1 < words.count,
+                      let remainder = parseSegment(words, startingAt: index + 1, allowArticleOne: true),
+                      remainder.value <= 12,
+                      number.add(remainder.value) else { break parsing }
                 index = remainder.nextIndex
-                consumed = true
-                lastWasPlainSmallNumber = false
-                continue
-            }
-
-            if ["miljoen", "miljoenen"].contains(word) {
-                total += max(current, 1) * 1_000_000
-                current = 0
+            } else if ["miljoen", "miljoenen"].contains(word) {
+                guard number.applyScale(1_000_000) else { break parsing }
                 index += 1
-                consumed = true
-                lastWasPlainSmallNumber = false
-                continue
-            }
-
-            if word == "duizend" {
-                total += max(current, 1) * 1_000
-                current = 0
+            } else if word == "duizend" {
+                guard number.applyScale(1_000) else { break parsing }
                 index += 1
-                consumed = true
-                lastWasPlainSmallNumber = false
-                continue
-            }
-
-            if word == "honderd" {
-                current = max(current, 1) * 100
+            } else if word == "honderd" {
+                guard number.applyHundred() else { break parsing }
                 index += 1
-                consumed = true
-                lastWasPlainSmallNumber = false
-                continue
+            } else {
+                let allowArticleOne = (index == startIndex && allowLeadingArticleOne)
+                    || number.takesUnit
+                    || (index + 1 < words.count
+                        && ["honderd", "duizend", "miljoen", "miljoenen"].contains(words[index + 1]))
+                guard let segment = parseSegment(words, startingAt: index, allowArticleOne: allowArticleOne),
+                      number.add(segment.value) else { break parsing }
+                index = segment.nextIndex
             }
-
-            let allowArticleOne = allowsArticleOne(
-                at: index,
-                in: words,
-                startIndex: startIndex,
-                allowLeadingArticleOne: allowLeadingArticleOne,
-                current: current,
-                total: total
-            )
-            guard let segment = parseSegment(words, startingAt: index, allowArticleOne: allowArticleOne) else {
-                break
-            }
-
-            if lastWasPlainSmallNumber {
-                break
-            }
-
-            current += segment.value
-            index = segment.nextIndex
-            consumed = true
-            lastWasPlainSmallNumber = segment.value < 10 && !allowArticleOne
+            number.advance(to: index)
         }
 
-        guard consumed else { return nil }
-        return (total + current, index)
+        return number.result
     }
 
     private static func parseSegment(
@@ -240,21 +207,6 @@ enum DutchNumberWordParser {
         return parseCompound(suffix, allowArticleOne: true)
     }
 
-    private static func parseOptionalAndRemainder(
-        _ words: [String],
-        startingAt startIndex: Int,
-        current: Int,
-        total: Int
-    ) -> (value: Int, nextIndex: Int)? {
-        guard current > 0 || total > 0,
-              startIndex + 1 < words.count,
-              let remainder = parseSegment(words, startingAt: startIndex + 1, allowArticleOne: true),
-              remainder.value <= 12 else {
-            return nil
-        }
-        return remainder
-    }
-
     private static func parseDecimalDigits(_ words: [String], startingAt startIndex: Int) -> (digits: String, nextIndex: Int) {
         var digits = ""
         var index = startIndex
@@ -282,28 +234,12 @@ enum DutchNumberWordParser {
         return value
     }
 
-    private static func allowsArticleOne(
-        at index: Int,
-        in words: [String],
-        startIndex: Int,
-        allowLeadingArticleOne: Bool,
-        current: Int,
-        total: Int
-    ) -> Bool {
-        if index == startIndex, allowLeadingArticleOne {
-            return true
-        }
-
-        if current >= 100 || total > 0 {
-            return true
-        }
-
-        guard index + 1 < words.count else { return false }
-        return ["honderd", "duizend", "miljoen", "miljoenen", "komma"].contains(words[index + 1])
-    }
-
+    /// "een komma vijf" is a number, "een komma zetten" is not.
     private static func startsWithOneDecimal(at index: Int, in words: [String]) -> Bool {
-        index + 1 < words.count && words[index] == "een" && words[index + 1] == "komma"
+        index + 2 < words.count
+            && words[index] == "een"
+            && words[index + 1] == "komma"
+            && unitValue(words[index + 2], allowArticleOne: true) != nil
     }
 
     private static let wordLocale = Locale(identifier: "nl_NL")

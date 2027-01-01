@@ -2,6 +2,68 @@ import XCTest
 @testable import TypeWhisper
 
 final class NumberWordNormalizerTests: XCTestCase {
+    /// The list is shared with the Windows app, which keeps a copy of it. `expected` applies when every number is
+    /// converted, `expectedFromTen` with the default setting when it differs.
+    private struct SharedCase: Decodable {
+        let languages: [String]
+        let text: String
+        let expected: String
+        let expectedFromTen: String?
+
+        var valueFromTen: String { expectedFromTen ?? expected }
+    }
+
+    func testSharedCasesConvertNumbersAndKeepOrdinaryWords() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/NumberWords/number-words.json")
+        let cases = try JSONDecoder().decode([SharedCase].self, from: Data(contentsOf: url))
+        XCTAssertGreaterThan(cases.count, 250)
+
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: #function))
+        defer { defaults.removePersistentDomain(forName: #function) }
+        for (minimumValue, expectation) in [(0, \SharedCase.expected), (10, \SharedCase.valueFromTen)] {
+            defaults.set(minimumValue, forKey: UserDefaultsKeys.transcriptionNumberNormalizationMinimumValue)
+            for sharedCase in cases {
+                let result = sharedCase.languages.count == 1
+                    ? NumberWordNormalizer.normalize(
+                        text: sharedCase.text,
+                        language: sharedCase.languages[0],
+                        minimumValue: minimumValue
+                    )
+                    : TranscriptionNormalizationService.normalizeText(
+                        sharedCase.text,
+                        languages: sharedCase.languages,
+                        defaults: defaults
+                    )
+                XCTAssertEqual(
+                    result,
+                    sharedCase[keyPath: expectation],
+                    "\(sharedCase.languages), from \(minimumValue): \(sharedCase.text)"
+                )
+            }
+        }
+    }
+
+    /// Every number up to 3000, written out by the system, must still convert.
+    func testSpelledOutNumbersConvertInEveryLatinLanguage() throws {
+        // On their own these are pronouns, articles or adjectives, or the Polish parser leaves them to English.
+        let kept = ["en": [1], "de": [1], "fr": [1, 9], "es": [1], "nl": [1], "pl": [0, 1]]
+        for (language, keptValues) in kept {
+            let formatter = NumberFormatter()
+            formatter.locale = Locale(identifier: language)
+            formatter.numberStyle = .spellOut
+            for value in Array(0...3_000) + [12_345, 200_000, 1_002_003] where !keptValues.contains(value) {
+                let words = try XCTUnwrap(formatter.string(from: NSNumber(value: value)))
+                    .replacingOccurrences(of: "\u{AD}", with: "")
+                XCTAssertEqual(NumberWordNormalizer.normalize(text: words, language: language), "\(value)", words)
+            }
+        }
+    }
+
+    func testNumbersOnSeparateLinesStaySeparate() {
+        XCTAssertEqual(NumberWordNormalizer.normalize(text: "eleven\ntwelve", language: "en"), "11\n12")
+    }
+
     func testMinimumTenPreservesSmallNumbersAndConvertsWholeExpressions() {
         XCTAssertEqual(
             NumberWordNormalizer.normalize(text: "I was talking to one of my clients about four hundred ninety seven files", language: "en", minimumValue: 10),
