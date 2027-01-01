@@ -52,6 +52,8 @@ enum EnglishNumberWordParser {
         "hundredth": 100, "thousandth": 1_000,
     ]
 
+    private static let ordinalScales = ["hundredth": 100, "thousandth": 1_000, "millionth": 1_000_000]
+
     static func parse(_ words: [String]) -> NumberWordNormalizer.ParsedWords? {
         parse(normalizedWords: words.map(normalizeWord))
     }
@@ -79,6 +81,13 @@ enum EnglishNumberWordParser {
 
         if let integer = parseInteger(normalizedWords, startingAt: index, joinsAnd: joinsAnd) {
             index = integer.nextIndex
+
+            // "two hundredth" is 200th, but "one hundredth" may also be a fraction.
+            if index < normalizedWords.count, let scale = ordinalScales[normalizedWords[index]],
+               (2...(scale == 100 ? 19 : 999)).contains(integer.value) {
+                index += 1
+                return makeResult(integer.value * scale, ordinal: true, isNegative: isNegative, consumedWords: index)
+            }
 
             if index < normalizedWords.count,
                let tail = ordinalTail(normalizedWords[index], after: integer.value) {

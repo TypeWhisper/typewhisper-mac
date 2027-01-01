@@ -45,9 +45,7 @@ enum NumberWordNormalizer {
         guard tokens.contains(where: \.isWord) else { return text }
 
         let wordParser = latinWordParser(for: languageCode)
-        // A number candidate runs from a word to the next punctuation, so every word
-        // takes part in many candidates. Each word is normalized only once per call.
-        var normalizedWords = [String?](repeating: nil, count: tokens.count)
+        var state = LatinState(normalizedWords: [String?](repeating: nil, count: tokens.count))
         var result = ""
         var index = 0
         while index < tokens.count {
@@ -62,7 +60,7 @@ enum NumberWordNormalizer {
                     wordParser: wordParser,
                     minimumValue: minimumValue,
                     preservedStandaloneWords: preservedStandaloneWords,
-                    normalizedWords: &normalizedWords,
+                    state: &state,
                     to: &result
                 )
             } else if tokens[index].isWord,
@@ -254,6 +252,16 @@ enum NumberWordNormalizer {
         var isOne: Bool { isSingleDigit && words.magnitude == 1 }
     }
 
+    /// What one pass over a text remembers.
+    private struct LatinState {
+        /// A number candidate runs from a word to the next punctuation, so every word takes part in many
+        /// candidates. Each word is normalized only once.
+        var normalizedWords: [String?]
+        /// The token behind the last number and behind the last clock time.
+        var numberEnd: Int?
+        var clockTimeEnd: Int?
+    }
+
     /// Appends the word at `index`, or the whole run of numbers that starts there, and returns the next index.
     private static func appendLatinWord(
         startingAt index: Int,
@@ -262,9 +270,35 @@ enum NumberWordNormalizer {
         wordParser: LatinWordParser,
         minimumValue: Int,
         preservedStandaloneWords: Set<String>,
-        normalizedWords: inout [String?],
+        state: inout LatinState,
         to result: inout String
     ) -> Int {
+        if languageCode == "de", let time = germanClockTime(
+            startingAt: index,
+            in: tokens,
+            wordParser: wordParser,
+            minimumValue: minimumValue,
+            normalizedWords: &state.normalizedWords
+        ) {
+            result.append(time.text)
+            state.numberEnd = time.endIndex
+            return time.endIndex
+        }
+
+        if languageCode == "en", let spoken = spokenZeroPair(
+            startingAt: index,
+            in: tokens,
+            wordParser: wordParser,
+            minimumValue: minimumValue,
+            preservedStandaloneWords: preservedStandaloneWords,
+            state: &state
+        ) {
+            result.append(spoken.text)
+            state.numberEnd = spoken.endIndex
+            if spoken.isClockTime { state.clockTimeEnd = spoken.endIndex }
+            return spoken.endIndex
+        }
+
         var run: [RunNumber] = []
         var current = index
         while let number = runNumber(
@@ -273,7 +307,7 @@ enum NumberWordNormalizer {
             languageCode: languageCode,
             wordParser: wordParser,
             preservedStandaloneWords: preservedStandaloneWords,
-            normalizedWords: &normalizedWords
+            normalizedWords: &state.normalizedWords
         ) {
             run.append(number)
             // An ordinal ends a run, and so does a line break: a list has one number per line.
@@ -295,11 +329,12 @@ enum NumberWordNormalizer {
         }
 
         func surroundings(of range: Range<Int>) -> NumberWordSurroundings {
-            self.surroundings(of: range, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords)
+            self.surroundings(of: range, in: tokens, wordParser: wordParser, state: &state)
         }
 
-        // "no one two days ago": the pronoun is not part of the run.
+        // "no one two days ago": the pronoun is not part of the run, unlike in "the one thirty pm train".
         if run.count > 1, first.isOne,
+           !NumberWordContext.isBeforeHalfOfDay(surroundings(of: first.startIndex..<run[run.count - 1].endIndex)),
            NumberWordContext.isPronounOne(
                after: surroundings(of: first.startIndex..<first.endIndex).previous,
                language: languageCode
@@ -313,6 +348,21 @@ enum NumberWordNormalizer {
 
         let endIndex = run[run.count - 1].endIndex
         let around = surroundings(of: first.startIndex..<endIndex)
+        if let pair = clockTimeOrYear(
+            run,
+            around,
+            in: tokens,
+            languageCode: languageCode,
+            wordParser: wordParser,
+            minimumValue: minimumValue,
+            normalizedWords: &state.normalizedWords
+        ) {
+            result.append(pair.text)
+            state.numberEnd = endIndex
+            if pair.isClockTime { state.clockTimeEnd = endIndex }
+            return endIndex
+        }
+
         let convertsAll: Bool
         if run.count == 1 {
             convertsAll = first.words.shouldNormalize(minimumValue: minimumValue)
@@ -320,7 +370,7 @@ enum NumberWordNormalizer {
         } else {
             // Numbers side by side are written in one way, never as "two 30".
             convertsAll = run.contains { $0.words.shouldNormalize(minimumValue: minimumValue) }
-                && isReadableRun(run, around, languageCode: languageCode)
+                && isReadableRun(run, in: tokens, languageCode: languageCode)
         }
 
         if convertsAll {
@@ -331,22 +381,226 @@ enum NumberWordNormalizer {
         } else {
             result.append(contentsOf: tokens[first.startIndex..<endIndex].map(\.text).joined())
         }
+        state.numberEnd = endIndex
         return endIndex
     }
 
     /// Whether numbers side by side still make sense as separate digits. Two of them are ambiguous: "nineteen eighty
-    /// four" is a year, "two ten minute calls" are two calls. Longer runs are codes and phone numbers.
+    /// four" may be a year, "two ten minute calls" are two calls. Longer runs are codes and phone numbers.
     private static func isReadableRun(
         _ run: [RunNumber],
-        _ around: NumberWordSurroundings,
+        in tokens: [Token],
         languageCode: String
     ) -> Bool {
         if run.count > 2 || run.contains(where: { $0.words.kind == .digitSequence }) { return true }
         if run.allSatisfy(\.isSingleDigit) { return !run.contains(where: \.isOne) }
-        guard !run[1].words.isOrdinal, let hour = run[0].words.magnitude, let minute = run[1].words.magnitude else {
+        guard !run[1].words.isOrdinal, let first = run[0].words.magnitude, let second = run[1].words.magnitude else {
             return false
         }
-        return NumberWordContext.isClockTime(hour: hour, minute: minute, around, language: languageCode)
+        // "zehn-zwanzig Euro" is a range. In English a hyphen also joins years and times, as "nineteen-eighty".
+        return ["-", "\u{2011}"].contains(tokens[run[1].startIndex - 1].text)
+            && first < second
+            && (languageCode != "en" || first >= 100)
+    }
+
+    // MARK: - Clock times and years
+
+    /// "at one thirty" as 1:30 and "in nineteen eighty four" as 1984, where the sentence makes that clear.
+    private static func clockTimeOrYear(
+        _ run: [RunNumber],
+        _ around: NumberWordSurroundings,
+        in tokens: [Token],
+        languageCode: String,
+        wordParser: LatinWordParser,
+        minimumValue: Int,
+        normalizedWords: inout [String?]
+    ) -> (text: String, isClockTime: Bool)? {
+        guard languageCode == "en", run.count == 2, !run[1].words.isOrdinal,
+              let first = run[0].words.magnitude, let second = run[1].words.magnitude,
+              !run[0].words.value.hasPrefix("-") else { return nil }
+
+        if NumberWordContext.isYear(
+            century: first, year: second, hasSpokenZero: false, around, valueOf: wordParser.value(of:)
+        ) {
+            return ("\(first)\(second)", false)
+        }
+        guard second >= minimumValue,
+              NumberWordContext.isHourAndMinute(
+                  first, second, hasSpokenZero: false, around, valueOf: wordParser.value(of:)
+              ),
+              isClockTime(
+                  endingAt: run[1].endIndex,
+                  around,
+                  in: tokens,
+                  languageCode: languageCode,
+                  wordParser: wordParser,
+                  normalizedWords: &normalizedWords
+              ) else { return nil }
+        return ("\(first):\(second)", true)
+    }
+
+    private static func isClockTime(
+        endingAt endIndex: Int,
+        _ around: NumberWordSurroundings,
+        in tokens: [Token],
+        languageCode: String,
+        wordParser: LatinWordParser,
+        normalizedWords: inout [String?]
+    ) -> Bool {
+        if NumberWordContext.isClockTime(around) { return true }
+        // "from one thirty to three", but not "from one thirty to three hundred"
+        return NumberWordContext.startsClockRange(around) && endsClockRange(
+            startingAt: endIndex + 3,
+            in: tokens,
+            languageCode: languageCode,
+            wordParser: wordParser,
+            normalizedWords: &normalizedWords
+        )
+    }
+
+    /// "at eleven oh five" as 11:05 and "in nineteen oh five" as 1905. Elsewhere, as in "room eleven oh five", all
+    /// words stay, because "11 oh 5" is never right.
+    private static func spokenZeroPair(
+        startingAt index: Int,
+        in tokens: [Token],
+        wordParser: LatinWordParser,
+        minimumValue: Int,
+        preservedStandaloneWords: Set<String>,
+        state: inout LatinState
+    ) -> (text: String, endIndex: Int, isClockTime: Bool)? {
+        // Most words are no number, and most numbers have no "oh" behind them.
+        guard index + 4 < tokens.count, wordParser.value(of: normalizedWord(
+                  at: index, in: tokens, wordParser: wordParser, normalizedWords: &state.normalizedWords
+              )) != nil,
+              let digit = digitAfterSpokenZero(
+                  behind: index + 1, in: tokens, wordParser: wordParser, normalizedWords: &state.normalizedWords
+              ),
+              let number = runNumber(
+                  startingAt: index,
+                  in: tokens,
+                  languageCode: "en",
+                  wordParser: wordParser,
+                  preservedStandaloneWords: preservedStandaloneWords,
+                  normalizedWords: &state.normalizedWords
+              ),
+              number.endIndex == index + 1, !number.words.isOrdinal, let first = number.words.magnitude else { return nil }
+
+        let around = surroundings(of: index..<digit.endIndex, in: tokens, wordParser: wordParser, state: &state)
+        if NumberWordContext.isYear(
+            century: first, year: digit.value, hasSpokenZero: true, around, valueOf: wordParser.value(of:)
+        ) {
+            return ("\(first)0\(digit.value)", digit.endIndex, false)
+        }
+        // The smallest such time is 1:01, so only "100 and above" keeps it in words.
+        if minimumValue < 60,
+           NumberWordContext.isHourAndMinute(
+               first, digit.value, hasSpokenZero: true, around, valueOf: wordParser.value(of:)
+           ),
+           isClockTime(
+               endingAt: digit.endIndex,
+               around,
+               in: tokens,
+               languageCode: "en",
+               wordParser: wordParser,
+               normalizedWords: &state.normalizedWords
+           ) {
+            return ("\(first):0\(digit.value)", digit.endIndex, true)
+        }
+        // "twelve oh five six" is a code.
+        guard around.next.flatMap(wordParser.value(of:)) == nil else { return nil }
+        return (tokens[index..<digit.endIndex].map(\.text).joined(), digit.endIndex, false)
+    }
+
+    /// The digit of "oh five" when "oh" stands behind the separator at `index`.
+    private static func digitAfterSpokenZero(
+        behind index: Int,
+        in tokens: [Token],
+        wordParser: LatinWordParser,
+        normalizedWords: inout [String?]
+    ) -> (value: Int, endIndex: Int)? {
+        guard index + 3 < tokens.count, tokens[index + 1].isWord, tokens[index + 3].isWord,
+              isWordConnector(tokens[index].text), isWordConnector(tokens[index + 2].text),
+              !tokens[index].text.contains(where: \.isNewline),
+              !tokens[index + 2].text.contains(where: \.isNewline),
+              NumberWordContext.isSpokenZero(normalizedWord(
+                  at: index + 1, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords
+              )),
+              let digit = wordParser.value(of: normalizedWord(
+                  at: index + 3, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords
+              )), (1...9).contains(digit) else { return nil }
+        return (digit, index + 4)
+    }
+
+    /// Whether an hour, or an hour and minutes, starts at `index` and nothing is counted with it.
+    private static func endsClockRange(
+        startingAt index: Int,
+        in tokens: [Token],
+        languageCode: String,
+        wordParser: LatinWordParser,
+        normalizedWords: inout [String?]
+    ) -> Bool {
+        func number(at index: Int) -> RunNumber? {
+            guard tokens.indices.contains(index), tokens[index].isWord else { return nil }
+            return runNumber(
+                startingAt: index,
+                in: tokens,
+                languageCode: languageCode,
+                wordParser: wordParser,
+                preservedStandaloneWords: [],
+                normalizedWords: &normalizedWords
+            )
+        }
+        guard let hour = number(at: index), let value = hour.words.magnitude, (1...12).contains(value),
+              !hour.words.isOrdinal else { return false }
+        var end = hour.endIndex
+        if let digit = digitAfterSpokenZero(
+            behind: end, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords
+        ) {
+            end = digit.endIndex
+        } else if tokens.indices.contains(end), isWordConnector(tokens[end].text), let minute = number(at: end + 1) {
+            guard let value = minute.words.magnitude, (10...59).contains(value), !minute.words.isOrdinal else {
+                return false
+            }
+            end = minute.endIndex
+        }
+        var state = LatinState(normalizedWords: normalizedWords)
+        let around = surroundings(of: index..<end, in: tokens, wordParser: wordParser, state: &state)
+        return NumberWordContext.standsAlone(around)
+    }
+
+    /// "acht Uhr dreißig" as "8:30 Uhr".
+    private static func germanClockTime(
+        startingAt index: Int,
+        in tokens: [Token],
+        wordParser: LatinWordParser,
+        minimumValue: Int,
+        normalizedWords: inout [String?]
+    ) -> (text: String, endIndex: Int)? {
+        guard index + 4 < tokens.count, tokens[index + 2].isWord, tokens[index + 4].isWord,
+              isWordConnector(tokens[index + 1].text), isWordConnector(tokens[index + 3].text),
+              !tokens[index + 1].text.contains(where: \.isNewline),
+              !tokens[index + 3].text.contains(where: \.isNewline) else { return nil }
+        func word(at index: Int) -> String {
+            normalizedWord(at: index, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords)
+        }
+        guard word(at: index + 2) == "uhr" else { return nil }
+        let hour = word(at: index) == "ein" ? 1 : wordParser.value(of: word(at: index))
+        guard let hour, (0...23).contains(hour),
+              let minute = wordParser.value(of: word(at: index + 4)), (1...59).contains(minute),
+              max(hour, minute) >= minimumValue else { return nil }
+
+        let end = index + 5
+        // "acht Uhr dreißig Leute", "acht Uhr zwanzig hungrige Gäste"
+        if end + 1 < tokens.count, isWordConnector(tokens[end].text),
+           !tokens[end].text.contains(where: \.isNewline),
+           tokens[end + 1].isDigit
+               || tokens[end + 1].isWord && !NumberWordContext.followsGermanClockTime(
+                   word(at: end + 1), written: tokens[end + 1].text
+               ) {
+            return nil
+        }
+        let digits = minute < 10 ? "0\(minute)" : "\(minute)"
+        return ("\(hour):\(digits) \(tokens[index + 2].text)", end)
     }
 
     private static func keepsWords(
@@ -462,17 +716,33 @@ enum NumberWordNormalizer {
         of range: Range<Int>,
         in tokens: [Token],
         wordParser: LatinWordParser,
-        normalizedWords: inout [String?]
+        state: inout LatinState
     ) -> NumberWordSurroundings {
         func word(at index: Int) -> String? {
             guard tokens.indices.contains(index), tokens[index].isWord || tokens[index].isDigit else { return nil }
-            return normalizedWord(at: index, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords)
+            return normalizedWord(at: index, in: tokens, wordParser: wordParser, normalizedWords: &state.normalizedWords)
         }
         func separator(at index: Int) -> String? {
             tokens.indices.contains(index) ? tokens[index].text : nil
         }
         func isComma(_ text: String?) -> Bool {
             text.map { $0.trimmingCharacters(in: .whitespaces) == "," } == true
+        }
+
+        /// The month in "June nineteen eighty four" and "June twenty-first, nineteen eighty four".
+        func month(before index: Int) -> String? {
+            var current = index - 2
+            guard let gap = separator(at: index - 1), isWordConnector(gap) || isComma(gap) else { return nil }
+            for _ in 0..<3 {
+                guard let candidate = word(at: current) else { return nil }
+                if NumberWordContext.isMonth(candidate, written: tokens[current].text) {
+                    return isComma(gap) && current == index - 2 ? nil : candidate
+                }
+                guard NumberWordContext.isDayOfMonth(candidate),
+                      let separator = separator(at: current - 1), isWordConnector(separator) else { return nil }
+                current -= 2
+            }
+            return nil
         }
 
         var around = NumberWordSurroundings()
@@ -485,10 +755,23 @@ enum NumberWordNormalizer {
         } else if isComma(before) {
             around.previousAcrossComma = word(at: range.lowerBound - 2)
         }
+        around.beforePreviousIsNumber = state.numberEnd == range.lowerBound - 3
+        around.beforePreviousIsClockTime = state.clockTimeEnd == range.lowerBound - 3
+        around.month = month(before: range.lowerBound)
+        // "from nine to five thirty", but not "prices from two to two fifty"
+        if ["to", "until", "till"].contains(around.previous), word(at: range.lowerBound - 6) == "from",
+           let hour = around.beforePrevious.flatMap(wordParser.value(of:)), (1...12).contains(hour) {
+            around.endsRangeFromHour = word(at: range.lowerBound - 8).map(NumberWordContext.precedesAmount) != true
+        }
 
         let after = separator(at: range.upperBound)
         if let after, isWordConnector(after) {
             around.next = word(at: range.upperBound + 1)
+            // "p.m."
+            if let letter = around.next, ["a", "p"].contains(letter),
+               separator(at: range.upperBound + 2) == ".", word(at: range.upperBound + 3) == "m" {
+                around.next = letter + "m"
+            }
             if around.next != nil, let separator = separator(at: range.upperBound + 2), isWordConnector(separator) {
                 around.afterNext = word(at: range.upperBound + 3)
             }
