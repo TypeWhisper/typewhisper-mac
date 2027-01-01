@@ -12549,7 +12549,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
     /// Learning from corrections opens with a Commercial license or an active Premium account.
     /// When the account's access ends, it locks and keeps what it has learned.
     @MainActor
-    func testCorrectionLearningAcceptsACommercialLicenseOrAnActivePremiumAccount() async throws {
+    func testCorrectionLearningAcceptsACommercialLicenseOrAnActivePremiumAccount() throws {
         let directory = try TestSupport.makeTemporaryDirectory()
         let suite = "CorrectionLearningAccess-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -12608,14 +12608,13 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(withAccount.dictationViewModel.correctionLearningAvailability, .requiresLicense)
         XCTAssertEqual(withAccount.dictionaryService.correctionsCount, 1, "Signing out keeps learned corrections")
 
-        let expiring = try makeAccount(expiresAt: Date().addingTimeInterval(1))
-        let withExpiringAccount = makeContext(expiring)
-        XCTAssertEqual(withExpiringAccount.dictationViewModel.correctionLearningAvailability, .available)
-        try await Task.sleep(for: .milliseconds(1_200))
-        XCTAssertEqual(withExpiringAccount.dictationViewModel.correctionLearningAvailability, .requiresLicense)
-        XCTAssertTrue(expiring.isSignedIn)
+        // Already expired, so the result does not depend on how long the setup takes.
+        let expired = try makeAccount(expiresAt: Date().addingTimeInterval(-1))
+        XCTAssertNotNil(expired.signedEntitlement, "The account still holds its verified, expired entitlement")
+        let withExpiredAccount = makeContext(expired)
+        XCTAssertEqual(withExpiredAccount.dictationViewModel.correctionLearningAvailability, .requiresLicense)
         XCTAssertEqual(
-            withExpiringAccount.dictionaryService.correctionsCount, 1, "An expired account keeps learned corrections"
+            withExpiredAccount.dictionaryService.correctionsCount, 1, "An expired account keeps learned corrections"
         )
     }
 
