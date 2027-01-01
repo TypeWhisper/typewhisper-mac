@@ -359,6 +359,7 @@ final class ServiceContainer: ObservableObject {
             audioDuckingService: audioDuckingService,
             dictionaryService: dictionaryService,
             licenseService: licenseService,
+            premiumAccountService: premiumAccountService,
             targetAppCorrectionLearningService: targetAppCorrectionLearningService,
             snippetService: snippetService,
             soundService: soundService,

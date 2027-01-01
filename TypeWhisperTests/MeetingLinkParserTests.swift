@@ -62,6 +62,91 @@ final class MeetingLinkParserTests: XCTestCase {
         XCTAssertEqual(deepLink, lowercase)
     }
 
+    func testShortTeamsLinksCanonicalizeWithoutTheirPasscode() {
+        let expected = CalendarMeetingCanonicalLink(
+            provider: .teams,
+            identity: "teams.microsoft.com/meet/2345678901234"
+        )
+        let invitation = """
+        Microsoft Teams meeting
+        Join: https://teams.microsoft.com/meet/2345678901234?p=aBcDeF123
+        Meeting ID: 234 567 890 123 4
+        For organizers: https://teams.microsoft.com/meetingOptions/?organizerId=1
+        """
+
+        XCTAssertEqual(parser.parse(eventURL: nil, location: nil, notes: invitation), [expected])
+        XCTAssertEqual(
+            parser.parse(url: URL(string: "https://TEAMS.microsoft.com/Meet/2345678901234/?p=other")!),
+            expected,
+            "The address in a browser tab has to match the event"
+        )
+    }
+
+    func testShortTeamsLinksNeedTheRealHostAndANumber() {
+        for text in [
+            "https://teams.microsoft.com/meet/",
+            "https://teams.microsoft.com/meet/now",
+            "https://teams.microsoft.com/meet/2345678901234/chat",
+            "https://teams.microsoft.com/meet/2345678901234%2F..%2Fchat",
+            "https://teams.microsoft.com/meet/2345678901234%0A",
+            "https://teams.microsoft.com/v2/meet/2345678901234",
+            "https://teams.microsoft.com.evil.example/meet/2345678901234",
+            "https://teams.microsoft.com@evil.example/meet/2345678901234",
+            "https://evil.example/?next=https://teams.microsoft.com/meet/2345678901234",
+        ] {
+            XCTAssertTrue(parser.parse(text: text).isEmpty, text)
+        }
+    }
+
+    func testLinksReplacedByALinkCheckerAreRecognized() {
+        let safeLink = "https://eur01.safelinks.protection.outlook.com/?url="
+        let cases: [(String, MeetingProvider, String)] = [
+            (
+                safeLink + "https%3A%2F%2Fteams.microsoft.com%2Fmeet%2F2345678901234%3Fp%3DaB&data=05%7C01&reserved=0",
+                .teams, "teams.microsoft.com/meet/2345678901234"
+            ),
+            (
+                safeLink + "https%3A%2F%2Fteams.microsoft.com%2Fl%2Fmeetup-join%2F19%253ameeting_ABC%2540thread.v2%2F0%3Fcontext%3Dx&amp;data=05",
+                .teams, "teams.microsoft.com/l/meetup-join/19:meeting_ABC@thread.v2/0"
+            ),
+            ("https://www.google.com/url?q=https%3A%2F%2Fzoom.us%2Fj%2F123456789%3Fpwd%3Dx&sa=D", .zoom, "j/123456789"),
+            ("https://www.google.com/url?sa=D&amp;q=https://meet.google.com/abc-defg-hij&amp;ust=1", .googleMeet, "abc-defg-hij"),
+        ]
+        for (text, provider, identity) in cases {
+            let expected = [CalendarMeetingCanonicalLink(provider: provider, identity: identity)]
+            XCTAssertEqual(parser.parse(text: "Join <\(text)>"), expected, text)
+            XCTAssertEqual(parser.parse(eventURL: URL(string: text), location: nil, notes: nil), expected, text)
+        }
+        XCTAssertEqual(
+            parser.parse(text: "https://zoom.us/j/123456789 or \(cases[2].0)").count, 1,
+            "The original link and its replacement are one call"
+        )
+    }
+
+    func testTheTargetOfALinkCheckerPassesTheSameRules() {
+        let safeLink = "https://eur01.safelinks.protection.outlook.com/?url="
+        let zoom = "https%3A%2F%2Fzoom.us%2Fj%2F123456789"
+        let nested = (safeLink + zoom).addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
+        for text in [
+            safeLink + "https%3A%2F%2Fevil.example%2Fj%2F123456789",
+            safeLink + "https%3A%2F%2Fzoom.us.evil.example%2Fj%2F123456789",
+            safeLink + "javascript%3Ahttps%3A%2F%2Fzoom.us%2Fj%2F123456789",
+            safeLink + nested,
+            "https://safelinks.protection.outlook.com.evil.example/?url=" + zoom,
+            "https://eur01.safelinks.protection.outlook.com@evil.example/?url=" + zoom,
+            "https://www.google.com.evil.example/url?q=" + zoom,
+            "https://www.google.com/search?q=" + zoom,
+            "https://evil.example/url?q=" + zoom,
+        ] {
+            XCTAssertTrue(parser.parse(text: text).isEmpty, text)
+        }
+    }
+
+    func testABrowserTabWithALinkCheckerIsNoCall() {
+        let tab = "https://www.google.com/url?q=https%3A%2F%2Fzoom.us%2Fj%2F123456789"
+        XCTAssertNil(parser.parse(url: URL(string: tab)!))
+    }
+
     func testGoogleMeetCodeAndLookupCanonicalize() {
         XCTAssertEqual(
             parser.parse(text: "Join https://meet.google.com/ABC-defg-HIJ?authuser=1.").first,

@@ -91,7 +91,7 @@ Without a veto, the existing pure policy requests exactly one stop when the same
 
 ## Premium settings experience
 
-The Premium settings page is a native feature hub rather than one long configuration form. It always presents three equally weighted cards for meeting automation, correction learning, and dictionary/snippet sync. Each card explains the benefit, shows no more than two local status lines, and reports its actual entitlement requirement. The existing product gates remain unchanged: meeting automation accepts a Commercial license or Premium account entitlement, correction learning requires Commercial, and cloud sync requires a signed-in Premium account.
+The Premium settings page is a native feature hub rather than one long configuration form. It always presents three equally weighted cards for meeting automation, correction learning, and dictionary/snippet sync. Each card explains the benefit, shows no more than two local status lines, and reports its actual entitlement requirement. Meeting automation and correction learning accept a Commercial license or Premium account entitlement, and cloud sync requires a signed-in Premium account.
 
 Free and Supporter-only states render static preview cards plus one unlock action. They do not construct or query EventKit, notification, CoreAudio, or browser services. No calendar title or meeting URL is added to the overview.
 

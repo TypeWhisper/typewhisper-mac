@@ -467,6 +467,9 @@ struct MenuBarView: View {
     @Environment(\.openWindow) private var openWindow
     @StateObject private var status = MenuBarState()
     @StateObject private var quickSelection = DictationQuickSelectionModel()
+    @StateObject private var meetings = UpcomingMeetingMenuModel(
+        controller: ServiceContainer.shared.calendarMeetingAutomationController
+    )
     @ObservedObject private var pluginManager: PluginManager
 
     init(pluginManager: PluginManager = PluginManager.shared) {
@@ -487,6 +490,12 @@ struct MenuBarView: View {
             } else if status.needsEngineSetup {
                 menuItem(for: .chooseEngine)
             }
+
+            UpcomingMeetingMenuSection(
+                menu: meetings.menu,
+                isRecorderIdle: status.recorderState == .idle && status.canToggleRecorder,
+                controller: ServiceContainer.shared.calendarMeetingAutomationController
+            )
 
             #if APPSTORE
             // Without Input Monitoring the shortcut for direct insertion only works in text

@@ -565,6 +565,7 @@ final class DictationViewModel: ObservableObject {
     private let audioDuckingService: AudioDuckingService
     private let dictionaryService: DictionaryService
     private let licenseService: LicenseService?
+    private let premiumAccountService: PremiumAccountService?
     private let targetAppCorrectionLearningService: TargetAppCorrectionLearningService
     private let snippetService: SnippetService
     private let soundService: SoundService
@@ -816,6 +817,7 @@ final class DictationViewModel: ObservableObject {
         audioDuckingService: AudioDuckingService,
         dictionaryService: DictionaryService,
         licenseService: LicenseService? = nil,
+        premiumAccountService: PremiumAccountService? = nil,
         targetAppCorrectionLearningService: TargetAppCorrectionLearningService? = nil,
         snippetService: SnippetService,
         soundService: SoundService,
@@ -855,6 +857,7 @@ final class DictationViewModel: ObservableObject {
         self.audioDuckingService = audioDuckingService
         self.dictionaryService = dictionaryService
         self.licenseService = licenseService
+        self.premiumAccountService = premiumAccountService
         self.targetAppCorrectionLearningService = targetAppCorrectionLearningService
             ?? TargetAppCorrectionLearningService(
                 textInsertionService: textInsertionService,
@@ -3120,10 +3123,13 @@ final class DictationViewModel: ObservableObject {
         correctionLearningAvailability == .available
     }
 
-    /// Learning from corrections needs a Commercial license and the setting turned on. The same
-    /// gate applies to edits after insertion and to Correct Last Dictation.
-    private var correctionLearningAvailability: CorrectionLearningAvailability {
-        guard licenseService?.hasCommercialLicense ?? false else { return .requiresLicense }
+    /// Learning from corrections needs a Commercial license or an active Premium account, and the
+    /// setting turned on. The same gate applies to edits after insertion and to Correct Last Dictation.
+    var correctionLearningAvailability: CorrectionLearningAvailability {
+        guard CalendarMeetingPremiumAccess.isGranted(
+            hasCommercialLicense: licenseService?.hasCommercialLicense ?? false,
+            hasPremiumEntitlement: premiumAccountService?.hasPremiumEntitlement ?? false
+        ) else { return .requiresLicense }
         return UserDefaults.standard.bool(forKey: UserDefaultsKeys.targetAppCorrectionLearningEnabled)
             ? .available
             : .turnedOff

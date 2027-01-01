@@ -314,6 +314,7 @@ struct PremiumAccessSettingsView: View {
 @MainActor
 struct PremiumCorrectionLearningSettingsView: View {
     @ObservedObject private var license: LicenseService
+    @ObservedObject private var premiumAccount: PremiumAccountService
     @ObservedObject private var correctionLearningService: TargetAppCorrectionLearningService
     @AppStorage(UserDefaultsKeys.targetAppCorrectionLearningEnabled) private var learningEnabled = false
     @AppStorage(UserDefaultsKeys.targetAppCorrectionLearningRequiredObservations) private var requiredObservations = 1
@@ -322,16 +323,25 @@ struct PremiumCorrectionLearningSettingsView: View {
 
     init(
         licenseService: LicenseService,
+        premiumAccount: PremiumAccountService,
         correctionLearningService: TargetAppCorrectionLearningService,
         onManageAccess: @escaping () -> Void
     ) {
         self.license = licenseService
+        self.premiumAccount = premiumAccount
         self.correctionLearningService = correctionLearningService
         self.onManageAccess = onManageAccess
     }
 
+    private var isUnlocked: Bool {
+        CalendarMeetingPremiumAccess.isGranted(
+            hasCommercialLicense: license.hasCommercialLicense,
+            hasPremiumEntitlement: premiumAccount.hasPremiumEntitlement
+        )
+    }
+
     var body: some View {
-        if license.hasCommercialLicense {
+        if isUnlocked {
             enabledContent
         } else {
             PremiumLockedDetailView(
@@ -478,9 +488,9 @@ struct PremiumCorrectionLearningSettingsView: View {
 
     private var learningBinding: Binding<Bool> {
         Binding(
-            get: { license.hasCommercialLicense && learningEnabled },
+            get: { isUnlocked && learningEnabled },
             set: { newValue in
-                guard license.hasCommercialLicense else { return }
+                guard isUnlocked else { return }
                 learningEnabled = newValue
             }
         )
