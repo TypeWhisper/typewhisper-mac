@@ -28,7 +28,7 @@ final class ModelManagerRestoreAfterAutoUnloadTests: XCTestCase {
         // The host must extend its wait and let the restore finish.
         let plugin = RestoreAfterUnloadMockPlugin(
             configured: false,
-            restoreResult: .succeedAfter(.milliseconds(300)),
+            restoreResult: .succeedAfterActivityReads(12),
             publishesActivitySynchronously: true
         )
         let modelManager = installPlugin(plugin, appSupportDirectory: appSupportDirectory)
@@ -174,7 +174,7 @@ final class ModelManagerRestoreAfterAutoUnloadTests: XCTestCase {
 
         let plugin = RestoreAfterUnloadMockPlugin(
             configured: false,
-            restoreResult: .succeedAfter(.milliseconds(300)),
+            restoreResult: .succeedAfterActivityReads(12),
             publishesActivitySynchronously: true
         )
         let modelManager = installPlugin(plugin, appSupportDirectory: appSupportDirectory)
@@ -210,7 +210,7 @@ final class ModelManagerRestoreAfterAutoUnloadTests: XCTestCase {
 
         let plugin = RestoreAfterUnloadMockPlugin(
             configured: false,
-            restoreResult: .succeedAfter(.milliseconds(300)),
+            restoreResult: .succeedAfterActivityReads(12),
             publishesActivitySynchronously: true
         )
         let modelManager = installPlugin(plugin, appSupportDirectory: appSupportDirectory)
@@ -631,6 +631,9 @@ private class RestoreAfterUnloadMockPlugin: NSObject, TranscriptionEnginePlugin,
 
     enum RestoreResult: Sendable {
         case succeedAfter(Duration)
+        /// Finishes once the host has read the activity this often, without a timer or a task
+        /// that a CI runner can hold up.
+        case succeedAfterActivityReads(Int)
         case fail(String)
     }
 
@@ -639,6 +642,7 @@ private class RestoreAfterUnloadMockPlugin: NSObject, TranscriptionEnginePlugin,
     private var _restoreInFlight = false
     private var _restoreError: String?
     private var _restoreCount = 0
+    private var _activityReadsUntilLoaded: Int?
     private let _restoreResult: RestoreResult
     private let _publishesActivitySynchronously: Bool
 
@@ -689,7 +693,15 @@ private class RestoreAfterUnloadMockPlugin: NSObject, TranscriptionEnginePlugin,
             if let message = _restoreError {
                 return PluginSettingsActivity(message: message, isError: true)
             }
-            return _restoreInFlight ? PluginSettingsActivity(message: "Restoring model") : nil
+            guard _restoreInFlight else { return nil }
+            if let reads = _activityReadsUntilLoaded {
+                _activityReadsUntilLoaded = reads > 1 ? reads - 1 : nil
+                if reads <= 1 {
+                    _configured = true
+                    _restoreInFlight = false
+                }
+            }
+            return PluginSettingsActivity(message: "Restoring model")
         }
     }
 
@@ -701,10 +713,16 @@ private class RestoreAfterUnloadMockPlugin: NSObject, TranscriptionEnginePlugin,
             if _publishesActivitySynchronously, !_configured {
                 _restoreInFlight = true
             }
+            if case .succeedAfterActivityReads(let reads) = _restoreResult {
+                _activityReadsUntilLoaded = reads
+            }
             return _restoreResult
         }
+        if case .succeedAfterActivityReads = result { return }
         Task { [weak self] in
             switch result {
+            case .succeedAfterActivityReads:
+                break
             case .succeedAfter(let delay):
                 try? await Task.sleep(for: delay)
                 self?.lock.withLock {
