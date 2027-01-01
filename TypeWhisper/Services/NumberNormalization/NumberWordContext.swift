@@ -200,11 +200,11 @@ enum NumberWordContext {
         if isBeforeHalfOfDay(around) { return true }
         guard let previous = around.previous, !isAmount(around) else { return false }
         if around.endsRangeFromHour { return true }
+        // "at one thirty or two fifteen", "from nine thirty until eleven fifteen"
+        if around.beforePreviousIsClockTime, ["and", "or", "to", "until", "till"].contains(previous) { return true }
         if ["at", "by", "until", "till"].contains(previous) { return !around.beforePreviousIsNumber }
         // "we arrived around nine twenty", but not "he weighs around two thirty"
-        if previous == "around" { return around.beforePrevious.map(verbsBeforeClockTime.contains) == true }
-        // "at one thirty or two fifteen"
-        return around.beforePreviousIsClockTime && ["and", "or", "to"].contains(previous)
+        return previous == "around" && around.beforePrevious.map(verbsBeforeClockTime.contains) == true
     }
 
     /// "from one thirty to …"

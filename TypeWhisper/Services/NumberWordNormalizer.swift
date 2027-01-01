@@ -492,7 +492,7 @@ enum NumberWordNormalizer {
     ) -> (text: String, isClockTime: Bool)? {
         guard languageCode == "en", run.count == 2, !run[1].words.isOrdinal,
               let first = run[0].words.magnitude, let second = run[1].words.magnitude,
-              !run[0].words.value.hasPrefix("-") else { return nil }
+              !run.contains(where: { $0.words.value.hasPrefix("-") }) else { return nil }
 
         if NumberWordContext.isYear(
             century: first, year: second, hasSpokenZero: false, around, valueOf: wordParser.value(of:)
@@ -660,11 +660,18 @@ enum NumberWordNormalizer {
         }
         guard word(at: index + 2) == "uhr" else { return nil }
         let hour = word(at: index) == "ein" ? 1 : wordParser.value(of: word(at: index))
-        guard let hour, (0...23).contains(hour),
-              let minute = wordParser.value(of: word(at: index + 4)), (1...59).contains(minute),
+        var minute = wordParser.value(of: word(at: index + 4))
+        var end = index + 5
+        // "acht Uhr fünf und zwanzig"
+        if end + 3 < tokens.count, isWordConnector(tokens[end].text), isWordConnector(tokens[end + 2].text),
+           tokens[end + 1].isWord, tokens[end + 3].isWord, word(at: end + 1) == "und",
+           let number = wordParser.parse((0...2).map { word(at: index + 4 + 2 * $0) }), number.consumedWords == 3 {
+            minute = number.magnitude
+            end += 4
+        }
+        guard let hour, (0...23).contains(hour), let minute, (1...59).contains(minute),
               max(hour, minute) >= minimumValue else { return nil }
 
-        let end = index + 5
         // "acht Uhr dreißig Leute", "acht Uhr zwanzig hungrige Gäste"
         if end + 1 < tokens.count, isWordConnector(tokens[end].text),
            !tokens[end].text.contains(where: \.isNewline),
@@ -720,12 +727,22 @@ enum NumberWordNormalizer {
             normalizedWord(at: $0.tokenIndex, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords)
         }
 
-        /// The value of the number, in words or digits, right behind the word at `index`.
-        func value(behind index: Int) -> Int? {
-            let next = candidates[index].tokenIndex + 2
-            guard tokens.indices.contains(next) else { return nil }
-            if tokens[next].isDigit { return Int(tokens[next].text) }
-            return wordParser.parse(Array(words.dropFirst(index + 1).prefix(maximumRangeEndWords)))?.magnitude
+        /// The value of the number, in words or digits, right behind a word, and what it counts.
+        func numberBehind(_ position: Int) -> (value: Int, noun: String?)? {
+            let next = candidates[position].tokenIndex + 2
+            guard next < tokens.count else { return nil }
+            func noun(behind index: Int) -> String? {
+                guard index + 2 < tokens.count, tokens[index + 2].isWord, isWordConnector(tokens[index + 1].text) else {
+                    return nil
+                }
+                return normalizedWord(
+                    at: index + 2, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords
+                )
+            }
+            if tokens[next].isDigit { return Int(tokens[next].text).map { ($0, noun(behind: next)) } }
+            guard let parsed = wordParser.parse(Array(words.dropFirst(position + 1).prefix(maximumRangeEndWords))),
+                  let value = parsed.magnitude else { return nil }
+            return (value, noun(behind: candidates[position + parsed.consumedWords].tokenIndex))
         }
 
         /// Whether the "and" of "between … and …" is still to come behind `number`, as in "between one hundred and
@@ -735,9 +752,13 @@ enum NumberWordNormalizer {
             guard let firstValue = first.magnitude, let numberValue = number.magnitude else { return false }
             // "fifty" cannot end a range that starts with "one hundred", so any number behind a later "and" does. "One
             // thousand" can, and "between one hundred and one thousand people came and two left" has no other end.
-            let canEndRange = value(behind: first.consumedWords).map { $0 > firstValue } == true
+            // A smaller number ends the range if it counts the same: "between one hundred and fifty thousand dollars and
+            // twenty thousand dollars".
+            let canEndRange = numberBehind(first.consumedWords).map { $0.value > firstValue } == true
+            let noun = number.consumedWords < words.count ? words[number.consumedWords] : nil
             return words.indices.dropFirst(number.consumedWords).contains { index in
-                words[index] == "and" && value(behind: index).map { !canEndRange || $0 > numberValue } == true
+                guard words[index] == "and", let last = numberBehind(index) else { return false }
+                return !canEndRange || last.value > numberValue || noun != nil && last.noun == noun
             }
         }
 

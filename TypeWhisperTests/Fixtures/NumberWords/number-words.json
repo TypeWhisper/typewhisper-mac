@@ -460,5 +460,11 @@
   {"languages": ["en"], "text": "call 555 one two three four", "expected": "call 555 1234"},
   {"languages": ["de"], "text": "10-zwanzig Zeilen", "expected": "10-20 Zeilen"},
   {"languages": ["en"], "text": "December twenty 2026", "expected": "December 20 2026"},
-  {"languages": ["de"], "text": "17, tausend Zeilen mehr", "expected": "17, 1000 Zeilen mehr"}
+  {"languages": ["de"], "text": "17, tausend Zeilen mehr", "expected": "17, 1000 Zeilen mehr"},
+  {"languages": ["en"], "text": "between one hundred and fifty thousand dollars and twenty thousand dollars", "expected": "between 150000 dollars and 20000 dollars"},
+  {"languages": ["en"], "text": "from nine thirty until eleven fifteen", "expected": "from 9:30 until 11:15"},
+  {"languages": ["en"], "text": "factor in twenty minus twenty six", "expected": "factor in twenty minus twenty six"},
+  {"languages": ["en"], "text": "at two minus ten", "expected": "at two minus ten"},
+  {"languages": ["de"], "text": "um acht Uhr fünf und zwanzig", "expected": "um 8:25 Uhr"},
+  {"languages": ["de"], "text": "um acht Uhr fünf und zwanzig Gäste", "expected": "um 8 Uhr 25 Gäste", "expectedFromTen": "um acht Uhr 25 Gäste"}
 ]
