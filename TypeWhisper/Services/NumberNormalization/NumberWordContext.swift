@@ -138,6 +138,31 @@ enum NumberWordContext {
         return !englishUnits.contains(next) && !["million", "times", "x"].contains(next)
     }
 
+    // MARK: - Beside digits
+
+    /// Whether a word counts hundreds, thousands or more, as "tausend" in "17 tausend".
+    static func isScale(_ word: String, value: Int?) -> Bool {
+        if scales.contains(word) { return true }
+        guard var value, value >= 100 else { return false }
+        while value % 10 == 0 { value /= 10 }
+        return value == 1
+    }
+
+    /// Whether a number behind this word belongs to the digits in front of it, as in "3 hundred fifty" and "3 virgule
+    /// cinq".
+    static func continuesDigits(_ word: String) -> Bool {
+        scales.contains(word) || ["point", "komma", "virgule", "coma", "punto", "przecinek"].contains(word)
+    }
+
+    private static let scales: Set<String> = [
+        "hundred", "thousand", "million", "billion", "trillion",
+        "hundert", "tausend", "millionen", "milliarde", "milliarden", "billionen",
+        "cent", "cents", "mille", "millions", "milliard", "milliards", "billions",
+        "cien", "ciento", "cientos", "mil", "millon", "millones", "billon", "billones",
+        "honderd", "duizend", "miljoen", "miljard", "biljoen",
+        "sto", "tysiąc", "tysiące", "tysięcy", "milion", "miliony", "milionów", "miliard", "miliardy", "miliardów",
+    ]
+
     // MARK: - Clock times and years
 
     /// The "oh" in "eleven oh five" and "nineteen oh five".
