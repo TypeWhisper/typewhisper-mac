@@ -49,9 +49,6 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         /// What still has to be deleted from the user's account. An entry goes only once
         /// OpenAI confirmed it, so what is left can be tried again.
         var pendingDeletions: [PendingDeletion] = []
-        /// Files among them whose replacement is not uploaded yet. Until then they stay
-        /// searchable, so the rounds of other files leave them alone.
-        var filesAwaitingReplacement: Set<String> = []
         /// Whether OpenAI did not find the store when a file was attached. After a change to a
         /// key of another project, the files are spread over both projects.
         var hasUnattachedFiles = false
@@ -67,6 +64,10 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         var mayMixProjects: Bool
         /// Set by Clear All until the emptied memories are saved as well.
         var clearsMemories: Bool
+        /// The other memories in a file, by its ID. They are only searchable there until each
+        /// of them is in a new file, so the old one stays that long.
+        /// Nil in notes saved before there was this value.
+        var memoriesToReplace: [String: Set<UUID>]?
     }
 
     private struct WeakMemories {
@@ -136,7 +137,7 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
             return memories.unsyncedIds.isSubset(of: memories.unsyncedIdsAtStart) ? nil : claimUnsyncedEntries()
         }
         if let upload {
-            Task { try? await self.send(upload) }
+            Task { try? await self.sendAndDeleteReplaced(upload) }
         }
     }
 
@@ -154,7 +155,7 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
             return state.memories.unsyncedIds.count >= batchSize ? claimUnsyncedEntries() : nil
         }
         if let upload {
-            try await send(upload)
+            try await sendAndDeleteReplaced(upload)
         }
     }
 
@@ -232,24 +233,30 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         let (fileIds, upload) = try lock.withLock { () -> (Set<String>, Upload?) in
             let memories = state.memories
             let previous = (memories.entries, memories.unsyncedIds)
-            let fileIds = Set(change(memories).compactMap { memories.fileMapping[$0] })
+            let changed = change(memories)
+            // The text can also be in a file that still waits for its replacement.
+            var fileIds = Set(changed.compactMap { memories.fileMapping[$0] })
+            for (fileId, ids) in memories.pendingDeletions.flatMap({ $0.memoriesToReplace ?? [:] }) where !ids.isDisjoint(with: changed) {
+                fileIds.insert(fileId)
+            }
+            let affected = memories.fileMapping.filter { fileIds.contains($0.value) }
+            let currentIds = Set(memories.entries.map(\.id))
+            let remaining = Dictionary(grouping: affected.keys.filter(currentIds.contains)) { affected[$0]! }.mapValues(Set.init)
             do {
-                if !fileIds.isEmpty { try saveNoteForDeletion(fileIds, storeId: memories.vectorStoreId) }
+                if !fileIds.isEmpty {
+                    try saveNoteForDeletion(fileIds, storeId: memories.vectorStoreId, memoriesToReplace: remaining)
+                }
             } catch {
                 (memories.entries, memories.unsyncedIds) = previous
                 throw error
             }
-            let affected = memories.fileMapping.filter { fileIds.contains($0.value) }.keys
-            let remaining = Set(memories.entries.map(\.id)).intersection(affected)
-            for id in Array(affected) { memories.fileMapping[id] = nil }
-            memories.unsyncedIds.formUnion(remaining)
+            for id in affected.keys { memories.fileMapping[id] = nil }
+            for ids in remaining.values { memories.unsyncedIds.formUnion(ids) }
             saveLocalData()
-            let upload = remaining.isEmpty ? nil : claimUnsyncedEntries()
-            if upload != nil { memories.filesAwaitingReplacement.formUnion(fileIds) }
-            return (fileIds, upload)
+            return (fileIds, fileIds.contains(where: isWaitingForReplacement) ? claimUnsyncedEntries() : nil)
         }
         guard !fileIds.isEmpty else { return nil }
-        return FileReplacement(fileIds: fileIds, round: startDeletions(after: upload, replacing: fileIds))
+        return FileReplacement(fileIds: fileIds, round: startDeletions(after: upload))
     }
 
     private func finish(_ replacement: FileReplacement?) async throws {
@@ -276,7 +283,6 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
             state.memories.entries.removeAll()
             state.memories.unsyncedIds.removeAll()
             state.memories.fileMapping.removeAll()
-            state.memories.filesAwaitingReplacement.removeAll()
             state.memories.vectorStoreId = nil
             state.memories.hasUnattachedFiles = false
             saveLocalData()
@@ -293,10 +299,13 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     /// Notes and saves what to delete before its IDs are removed elsewhere. Without the saved
     /// note they would be lost with the next restart. Call it with the lock held.
     private func saveNoteForDeletion(
-        _ fileIds: Set<String>, storeId: String?, deletesStore: Bool = false, clearsMemories: Bool = false
+        _ fileIds: Set<String>, storeId: String?, deletesStore: Bool = false, clearsMemories: Bool = false,
+        memoriesToReplace: [String: Set<UUID>] = [:]
     ) throws {
         let previous = state.memories.pendingDeletions
-        noteForDeletion(fileIds, storeId: storeId, deletesStore: deletesStore, clearsMemories: clearsMemories)
+        noteForDeletion(
+            fileIds, storeId: storeId, deletesStore: deletesStore, clearsMemories: clearsMemories, memoriesToReplace: memoriesToReplace
+        )
         guard savePendingDeletions() else {
             state.memories.pendingDeletions = previous
             throw PluginError.deletionNotSaved
@@ -305,7 +314,8 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
 
     /// Call it with the lock held, and save afterwards.
     private func noteForDeletion(
-        _ fileIds: Set<String>, storeId: String?, deletesStore: Bool = false, isAttached: Bool = true, clearsMemories: Bool = false
+        _ fileIds: Set<String>, storeId: String?, deletesStore: Bool = false, isAttached: Bool = true, clearsMemories: Bool = false,
+        memoriesToReplace: [String: Set<UUID>] = [:]
     ) {
         guard !fileIds.isEmpty || deletesStore else { return }
         let mayMixProjects = state.memories.hasUnattachedFiles || !isAttached
@@ -314,29 +324,41 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
             if deletesStore { state.memories.pendingDeletions[index].deletesStore = true }
             if mayMixProjects { state.memories.pendingDeletions[index].mayMixProjects = true }
             if clearsMemories { state.memories.pendingDeletions[index].clearsMemories = true }
+            state.memories.pendingDeletions[index].memoriesToReplace = memoriesToReplace
+                .merging(state.memories.pendingDeletions[index].memoriesToReplace ?? [:]) { $0.union($1) }
         } else {
             state.memories.pendingDeletions.append(PendingDeletion(
                 storeId: storeId, fileIds: fileIds, deletesStore: deletesStore, mayMixProjects: mayMixProjects,
-                clearsMemories: clearsMemories
+                clearsMemories: clearsMemories, memoriesToReplace: memoriesToReplace
             ))
         }
     }
 
+    /// Whether a file noted for deletion still holds memories that are in no other file. The
+    /// search would miss them without it. Call it with the lock held.
+    private func isWaitingForReplacement(_ fileId: String) -> Bool {
+        let memories = state.memories
+        let ids = memories.pendingDeletions.reduce(into: Set<UUID>()) { $0.formUnion($1.memoriesToReplace?[fileId] ?? []) }
+        return memories.entries.contains { ids.contains($0.id) && memories.fileMapping[$0.id] == nil }
+    }
+
+    /// Call it with the lock held.
+    private func filesWaitingForReplacement() -> [String] {
+        state.memories.pendingDeletions.flatMap { ($0.memoriesToReplace ?? [:]).keys }.filter(isWaitingForReplacement)
+    }
+
     /// Starts deleting everything noted for deletion. An upload passes its own key, because
     /// the plugin can be turned off by then.
-    /// - Parameter upload: Replaces the files to delete. It goes first, so the search misses
-    ///   nothing meanwhile. If it fails, they are deleted all the same.
+    /// - Parameter upload: Replaces files to delete. It goes first, so the search misses
+    ///   nothing meanwhile. If it fails, they stay until another upload replaces them.
     @discardableResult
-    private func startDeletions(
-        apiKey: String? = nil, after upload: Upload? = nil, replacing fileIds: Set<String> = []
-    ) -> Task<Void, Never> {
+    private func startDeletions(apiKey: String? = nil, after upload: Upload? = nil) -> Task<Void, Never> {
         lock.withLock {
             let key = apiKey ?? state.apiKey
             let previous = state.memories.deletionRound
             let round = Task {
                 await previous?.value
                 if let upload { try? await self.send(upload) }
-                self.lock.withLock { self.state.memories.filesAwaitingReplacement.subtract(fileIds) }
                 if let key { await self.deletePending(apiKey: key) }
                 NotificationCenter.default.post(name: Self.deletionRoundEnded, object: nil)
             }
@@ -355,7 +377,7 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
             var hasFailures = false
             var reachesProject = false
             for fileId in pending.fileIds.sorted() {
-                if lock.withLock({ state.memories.filesAwaitingReplacement.contains(fileId) }) { continue }
+                if lock.withLock({ isWaitingForReplacement(fileId) }) { continue }
                 switch await requestDeletion("files/\(fileId)", apiKey: apiKey) {
                 case .confirmed:
                     confirmDeletion([fileId], storeId: pending.storeId)
@@ -389,6 +411,7 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         lock.withLock {
             guard let index = state.memories.pendingDeletions.firstIndex(where: { $0.storeId == storeId }) else { return }
             state.memories.pendingDeletions[index].fileIds.subtract(fileIds)
+            for fileId in fileIds { state.memories.pendingDeletions[index].memoriesToReplace?[fileId] = nil }
             if storeIsDeleted { state.memories.pendingDeletions[index].deletesStore = false }
             let pending = state.memories.pendingDeletions[index]
             if pending.fileIds.isEmpty, !pending.deletesStore { state.memories.pendingDeletions.remove(at: index) }
@@ -414,6 +437,13 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         state.memories.unsyncedIdsAtStart.removeAll()
         state.memories.runningUploads += 1
         return Upload(ids: ids, apiKey: apiKey, host: state.host)
+    }
+
+    /// For uploads outside a round of deletions. They can replace files that waited for it.
+    private func sendAndDeleteReplaced(_ upload: Upload) async throws {
+        let waiting = lock.withLock { filesWaitingForReplacement() }
+        try await send(upload)
+        if lock.withLock({ waiting.contains { !isWaitingForReplacement($0) } }) { startDeletions(apiKey: upload.apiKey) }
     }
 
     private func send(_ upload: Upload) async throws {
@@ -717,7 +747,8 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     }
 
     func retryDeletions() async {
-        await startDeletions().value
+        let upload = lock.withLock { filesWaitingForReplacement().isEmpty ? nil : claimUnsyncedEntries() }
+        await startDeletions(after: upload).value
     }
 
     /// Forgets what could not be deleted. The user looks after it in the OpenAI account.

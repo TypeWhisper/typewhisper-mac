@@ -104,9 +104,10 @@ final class CalendarMeetingAutomationController: ObservableObject {
     nonisolated static func shouldStartCalendarAccessRequest(
         hasPremiumAccess: Bool,
         startMode: CalendarMeetingStartMode,
+        showsNextMeetingInMenu: Bool = false,
         isRequestInFlight: Bool
     ) -> Bool {
-        hasPremiumAccess && startMode != .off && !isRequestInFlight
+        hasPremiumAccess && (startMode != .off || showsNextMeetingInMenu) && !isRequestInFlight
     }
 
     nonisolated static func shouldRequestNotifications(
@@ -145,6 +146,19 @@ final class CalendarMeetingAutomationController: ObservableObject {
     @Published private(set) var autoStopCountdown: TimeInterval
     /// Off: meetings start and stop after the same countdowns, with nothing on screen (#1079).
     @Published private(set) var showsMeetingIndicator: Bool
+    /// Shows the next meeting in the menu bar menu, also while automation is off.
+    @Published private(set) var showsNextMeetingInMenu: Bool
+    /// Today's and tomorrow's meetings for the menu, empty unless it shows them.
+    @Published private(set) var upcomingMeetings: [UpcomingMeeting] = [] {
+        didSet {
+            guard let recorded = recordedMeeting,
+                  let meeting = upcomingMeeting(withDigest: recorded.id),
+                  meeting != recorded.meeting else { return }
+            recordedMeeting?.meeting = meeting
+        }
+    }
+    /// The calendar meeting whose recording runs, however it was started.
+    @Published private(set) var recordedMeeting: RecordedMeeting?
     @Published private(set) var detectAdHocMeetings: Bool
     @Published private(set) var confirmSoloEvents: Bool
     @Published private(set) var selectedCalendarIDs: Set<String>
@@ -165,7 +179,10 @@ final class CalendarMeetingAutomationController: ObservableObject {
     private struct ActiveCalendarRecordingContext {
         let handle: CalendarMeetingRecordingHandle
         let occurrenceDigest: String
-        let identity: CalendarMeetingCanonicalLink
+        /// Nil for a meeting recorded from the menu that automation cannot detect.
+        let identity: CalendarMeetingCanonicalLink?
+        /// Set for a recording from the menu.
+        var meeting: UpcomingMeeting?
     }
 
     private let licenseService: LicenseService
@@ -179,12 +196,15 @@ final class CalendarMeetingAutomationController: ObservableObject {
     private let cameraCollectorFactory: CameraCollectorFactory
     private let browserResolverFactory: BrowserResolverFactory
     private let notificationServiceFactory: NotificationServiceFactory
+    private let linkOpener: @MainActor (URL) -> Void
     private let premiumAccessProvider: @MainActor () -> Bool
     private let nowProvider: @MainActor () -> Date
 
     private var policy = CalendarMeetingAutomationPolicy()
     private var currentOccurrences: [CalendarMeetingOccurrence] = []
     private var adHocMeetings = AdHocMeetingSessionTracker()
+    /// Occurrences the user joined or recorded from the menu.
+    private var digestsChosenInMenu = Set<String>()
     private var nativeCallEnds = NativeCallEndFilter()
     private var allOccurrences: [CalendarMeetingOccurrence] {
         currentOccurrences + adHocMeetings.occurrences
@@ -195,7 +215,18 @@ final class CalendarMeetingAutomationController: ObservableObject {
     private var cameraCollector: (any MeetingCameraActivityCollecting)?
     private var browserResolver: (any BrowserURLResolving)?
     private var notificationService: (any CalendarMeetingNotifying)?
-    private var activeCalendarRecording: ActiveCalendarRecordingContext?
+    private var activeCalendarRecording: ActiveCalendarRecordingContext? {
+        didSet {
+            guard activeCalendarRecording?.handle != oldValue?.handle else { return }
+            recordedMeeting = activeCalendarRecording.map {
+                RecordedMeeting(
+                    id: $0.occurrenceDigest,
+                    since: nowProvider(),
+                    meeting: $0.meeting ?? upcomingMeeting(withDigest: $0.occurrenceDigest)
+                )
+            }
+        }
+    }
     private var activeAutoStopWarningDigest: String?
     /// Countdowns the policy started, kept while hidden so turning the
     /// indicator back on shows them again with their deadlines (#1079).
@@ -243,6 +274,10 @@ final class CalendarMeetingAutomationController: ObservableObject {
         notificationServiceFactory: @escaping NotificationServiceFactory = {
             CalendarMeetingNotificationService()
         },
+        linkOpener: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) },
+        calendarAuthorizationProvider: () -> CalendarMeetingCalendarAuthorization = {
+            EventKitCalendarMeetingProvider.currentAuthorization
+        },
         premiumAccessProvider: (@MainActor () -> Bool)? = nil,
         nowProvider: @escaping @MainActor () -> Date = Date.init
     ) {
@@ -257,6 +292,7 @@ final class CalendarMeetingAutomationController: ObservableObject {
         self.cameraCollectorFactory = cameraCollectorFactory
         self.browserResolverFactory = browserResolverFactory
         self.notificationServiceFactory = notificationServiceFactory
+        self.linkOpener = linkOpener
         self.nowProvider = nowProvider
 
         let accessProvider = premiumAccessProvider ?? {
@@ -267,9 +303,19 @@ final class CalendarMeetingAutomationController: ObservableObject {
         }
         self.premiumAccessProvider = accessProvider
         hasPremiumAccess = accessProvider()
-        startMode = CalendarMeetingStartMode(
+        let startMode = CalendarMeetingStartMode(
             rawValue: defaults.string(forKey: UserDefaultsKeys.calendarMeetingStartMode) ?? ""
         ) ?? .off
+        self.startMode = startMode
+        if let stored = defaults.object(forKey: UserDefaultsKeys.calendarMeetingShowsNextInMenu) as? Bool {
+            showsNextMeetingInMenu = stored
+        } else {
+            // Decided once: only who already let automation read the calendar gets the menu
+            // section without asking for it.
+            let shows = startMode != .off && calendarAuthorizationProvider() == .fullAccess
+            showsNextMeetingInMenu = shows
+            defaults.set(shows, forKey: UserDefaultsKeys.calendarMeetingShowsNextInMenu)
+        }
         autoStopEnabled = defaults.bool(forKey: UserDefaultsKeys.calendarMeetingAutoStopEnabled)
         autoStopCountdown = CalendarMeetingAutomationConfiguration.autoStopCountdown(
             stored: defaults.double(forKey: UserDefaultsKeys.calendarMeetingAutoStopCountdownSeconds)
@@ -295,6 +341,9 @@ final class CalendarMeetingAutomationController: ObservableObject {
             )
             persistEnabledProviders()
         }
+        // The first refresh comes a moment later, and until then the menu would ask for
+        // access the user gave long ago.
+        if showsNextMeetingInMenu { calendarAuthorization = calendarAuthorizationProvider() }
     }
 
     private func persistEnabledProviders() {
@@ -337,6 +386,7 @@ final class CalendarMeetingAutomationController: ObservableObject {
         selectedCalendarIDs = hasPremiumAccess ? ["screenshot-team", "screenshot-personal"] : []
         enabledProviders = hasPremiumAccess ? Set(MeetingProvider.allCases) : []
         calendarAuthorization = hasPremiumAccess ? .fullAccess : .notDetermined
+        showsNextMeetingInMenu = hasPremiumAccess
         notificationAuthorization = hasPremiumAccess ? .authorized : .notDetermined
         self.calendars = hasPremiumAccess ? calendars : []
         isAutomationActive = hasPremiumAccess
@@ -463,6 +513,7 @@ final class CalendarMeetingAutomationController: ObservableObject {
         guard Self.shouldStartCalendarAccessRequest(
             hasPremiumAccess: hasAccess,
             startMode: startMode,
+            showsNextMeetingInMenu: showsNextMeetingInMenu,
             isRequestInFlight: isCalendarAccessRequestInFlight
         ) else {
             if !hasAccess {
@@ -564,6 +615,127 @@ final class CalendarMeetingAutomationController: ObservableObject {
             dismissAutoStopWarning()
             pendingStopCountdown = stop
         }
+    }
+
+    /// Turning it on is what asks for calendar access.
+    func setShowsNextMeetingInMenu(_ shows: Bool) {
+        guard showsNextMeetingInMenu != shows else { return }
+        showsNextMeetingInMenu = shows
+        defaults.set(shows, forKey: UserDefaultsKeys.calendarMeetingShowsNextInMenu)
+        guard shows, premiumAccessProvider() else {
+            requestRefresh()
+            return
+        }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await refreshAndWaitForCurrentGeneration()
+            if showsNextMeetingInMenu, calendarAuthorization == .notDetermined {
+                requestCalendarAccess()
+            }
+        }
+    }
+
+    // MARK: - Meetings from the menu
+
+    /// Asks macOS for calendar access, or opens the place to change an earlier answer.
+    func allowCalendarAccessFromMenu() {
+        switch calendarAuthorization.permissionAction {
+        case .requestAccess: requestCalendarAccess()
+        case .openSystemSettings: openCalendarPrivacySettings()
+        case .unavailable, .none: break
+        }
+    }
+
+    func openLink(of meeting: UpcomingMeeting) {
+        guard let link = meeting.joinLink else { return }
+        linkOpener(link.url)
+    }
+
+    /// Automation leaves the meeting alone as well, in every calendar that holds it.
+    func joinWithoutRecording(_ meeting: UpcomingMeeting) {
+        digestsChosenInMenu.formUnion(meeting.copyIDs)
+        let now = nowProvider()
+        for digest in meeting.copyIDs.sorted() {
+            // Stored here too, for a meeting automation does not know at the moment.
+            persistSuppression(digest)
+            applyPolicy(.userAction(.suppressOccurrence(digest), now: now))
+        }
+        // A start that is already on its way ends now, not with the next refresh.
+        applyPolicyConfiguration(now: now)
+        openLink(of: meeting)
+    }
+
+    func joinAndRecord(_ meeting: UpcomingMeeting) {
+        openLink(of: meeting)
+        record(meeting)
+    }
+
+    /// Records a meeting the user chose. Automation takes the recording over as its own,
+    /// so it neither starts a second one for the same meeting nor announces it, and stops
+    /// it like the ones it started.
+    func record(_ meeting: UpcomingMeeting) {
+        // While automation is already starting a recording, that one goes on.
+        guard premiumAccessProvider(), recordingStartTask == nil,
+              recorderViewModel.state == .idle else { return }
+        digestsChosenInMenu.formUnion(meeting.copyIDs)
+        recordingStartTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.recordingStartTask = nil }
+            let handle: CalendarMeetingRecordingHandle
+            do {
+                handle = try await self.recorderViewModel.startCalendarMeetingRecording(
+                    preferredBaseName: CalendarMeetingRecordingFilename.preferredBaseName(
+                        title: meeting.title,
+                        date: meeting.startDate
+                    ),
+                    transcriptMetadata: meeting.transcriptMetadata
+                )
+            } catch {
+                // Stopped again while the capture was starting: nothing to report.
+                if error as? AudioRecorderViewModel.RecorderAPIError != .notRecording {
+                    self.recorderViewModel.showRecordingStartError(error)
+                }
+                self.applyPolicy(.recordingStartCancelled(
+                    occurrenceDigest: meeting.id, now: self.nowProvider()
+                ))
+                return
+            }
+            let identity = self.automationLink(for: meeting)
+            self.activeCalendarRecording = ActiveCalendarRecordingContext(
+                handle: handle,
+                occurrenceDigest: meeting.id,
+                identity: identity,
+                meeting: meeting
+            )
+            let autoStopArmed = identity != nil && self.autoStopEnabled && self.canEnableAutoStop
+                && self.calendarAuthorization == .fullAccess
+            self.calendarAutoStopTrackingActive = autoStopArmed
+            if self.notificationService != nil {
+                for digest in meeting.copyIDs { self.handle(.dismissStartNotifications(digest)) }
+            }
+            self.applyPolicy(.recordingStarted(
+                handle: handle,
+                occurrenceDigest: meeting.id,
+                copies: meeting.copyIDs,
+                identity: identity,
+                autoStopArmed: autoStopArmed,
+                now: self.nowProvider()
+            ))
+        }
+    }
+
+    private func upcomingMeeting(withDigest digest: String) -> UpcomingMeeting? {
+        upcomingMeetings.first { $0.copyIDs.contains(digest) }
+    }
+
+    /// The link automation follows this meeting's call by, nil when it does not watch it.
+    /// Only the call the menu opens counts: another link in the event is another call.
+    private func automationLink(for meeting: UpcomingMeeting) -> CalendarMeetingCanonicalLink? {
+        guard let opened = meeting.joinLink.flatMap({ MeetingLinkParser().parse(url: $0.url) }),
+              currentOccurrences.contains(where: {
+                  meeting.copyIDs.contains($0.id) && $0.meetingLinks.contains(opened)
+              }) else { return nil }
+        return opened
     }
 
     func setCalendar(_ calendarID: String, enabled: Bool) {
@@ -713,6 +885,7 @@ final class CalendarMeetingAutomationController: ObservableObject {
         adHocMeetings = AdHocMeetingSessionTracker()
         calendarAutoStopTrackingActive = false
         currentOccurrences = []
+        upcomingMeetings = []
         policy = CalendarMeetingAutomationPolicy()
         environmentObserverTokens.forEach(NotificationCenter.default.removeObserver)
         environmentObserverTokens.removeAll()
@@ -761,12 +934,19 @@ final class CalendarMeetingAutomationController: ObservableObject {
             hasPremiumAccess: access,
             startMode: startMode
         ) else {
-            await deactivateLiveServices(removeReminders: true)
+            let showsMenu = access && showsNextMeetingInMenu
+            await deactivateLiveServices(removeReminders: true, keepsCalendar: showsMenu)
             guard generation == refreshGeneration else { return }
             currentOccurrences = []
             adHocMeetings = AdHocMeetingSessionTracker()
-            calendars = []
             isAutomationActive = false
+            if showsMenu {
+                await refreshCalendarForMenu(now: now, generation: generation)
+                guard generation == refreshGeneration else { return }
+            } else {
+                calendars = []
+                upcomingMeetings = []
+            }
             applyPolicyConfiguration(now: now)
             return
         }
@@ -791,15 +971,19 @@ final class CalendarMeetingAutomationController: ObservableObject {
                 )
                 guard generation == refreshGeneration else { return }
                 currentOccurrences = loadedOccurrences
+                await loadUpcomingMeetings(from: provider, now: now, generation: generation)
+                guard generation == refreshGeneration else { return }
                 isAutomationActive = true
                 startEventChangeObservationIfNeeded(provider: provider)
             } catch {
                 guard generation == refreshGeneration else { return }
                 currentOccurrences = []
+                upcomingMeetings = []
                 isAutomationActive = detectAdHocMeetings
             }
         } else {
             currentOccurrences = []
+            upcomingMeetings = []
             calendars = []
             isAutomationActive = detectAdHocMeetings
             eventChangesTask?.cancel()
@@ -823,6 +1007,42 @@ final class CalendarMeetingAutomationController: ObservableObject {
             scheduleRollingHorizonRefresh()
         }
         applyPolicyConfiguration(now: now)
+    }
+
+    /// Reads the calendar only for the menu, while automation is off.
+    private func refreshCalendarForMenu(now: Date, generation: Int) async {
+        let provider = eventProviderInstance()
+        let authorization = await provider.authorizationStatus()
+        guard generation == refreshGeneration else { return }
+        calendarAuthorization = authorization
+        guard authorization == .fullAccess, let loadedCalendars = try? await provider.calendars() else {
+            guard generation == refreshGeneration else { return }
+            calendars = []
+            upcomingMeetings = []
+            return
+        }
+        guard generation == refreshGeneration else { return }
+        calendars = loadedCalendars
+        initializeCalendarSelectionIfNeeded(calendars: loadedCalendars)
+        await loadUpcomingMeetings(from: provider, now: now, generation: generation)
+        guard generation == refreshGeneration else { return }
+        startEventChangeObservationIfNeeded(provider: provider)
+    }
+
+    private func loadUpcomingMeetings(
+        from provider: any CalendarMeetingEventProviding,
+        now: Date,
+        generation: Int
+    ) async {
+        var meetings: [UpcomingMeeting] = []
+        if showsNextMeetingInMenu, let provider = provider as? any UpcomingMeetingProviding {
+            meetings = (try? await provider.upcomingMeetings(
+                in: MeetingAgenda.searchInterval(from: now),
+                calendarIDs: selectedCalendarIDs
+            )) ?? []
+        }
+        guard generation == refreshGeneration, meetings != upcomingMeetings else { return }
+        upcomingMeetings = meetings
     }
 
     private func initializeCalendarSelectionIfNeeded(
@@ -1426,8 +1646,8 @@ final class CalendarMeetingAutomationController: ObservableObject {
             let link: CalendarMeetingCanonicalLink
             if links.count == 1, let onlyLink = links.first {
                 link = onlyLink
-            } else if let active = activeCalendarRecording, links.contains(active.identity) {
-                link = active.identity
+            } else if let active = activeCalendarRecording?.identity, links.contains(active) {
+                link = active
             } else {
                 continue
             }
@@ -1488,9 +1708,17 @@ final class CalendarMeetingAutomationController: ObservableObject {
     ) -> Bool {
         currentOccurrences.contains { occurrence in
             selectedCalendarIDs.contains(occurrence.calendarID)
-                && occurrence.isInsideJoinWindow(at: now)
+                && (occurrence.isInsideJoinWindow(at: now) || isJoinedEarly(occurrence, at: now))
                 && (link.map(occurrence.meetingLinks.contains) ?? occurrence.providers.contains(provider))
         }
+    }
+
+    /// A call opened from the menu before the join window belongs to its event already,
+    /// and is no call without one.
+    private func isJoinedEarly(_ occurrence: CalendarMeetingOccurrence, at now: Date) -> Bool {
+        digestsChosenInMenu.contains(occurrence.occurrenceDigest)
+            && now < occurrence.startDate
+            && occurrence.startDate.timeIntervalSince(now) <= 60 * 60
     }
 
     private func appendNativeSignals(
@@ -1513,11 +1741,12 @@ final class CalendarMeetingAutomationController: ObservableObject {
             }
         }
         if let activeCalendarRecording,
-           activeCalendarRecording.identity.provider == provider {
+           let identity = activeCalendarRecording.identity,
+           identity.provider == provider {
             appendUniqueSignal(
                 CalendarMeetingJoinSignal(
                     occurrenceDigest: activeCalendarRecording.occurrenceDigest,
-                    meetingIdentity: activeCalendarRecording.identity,
+                    meetingIdentity: identity,
                     quality: .nativeProvider,
                     isRunningInput: process.isRunningInput,
                     isRunningOutput: process.isRunningOutput
@@ -1713,7 +1942,9 @@ final class CalendarMeetingAutomationController: ObservableObject {
     private func observeEnvironmentChanges() {
         let names: [Notification.Name] = [
             .NSSystemTimeZoneDidChange,
-            .NSSystemClockDidChange
+            .NSSystemClockDidChange,
+            // The menu looks ahead to the end of tomorrow.
+            .NSCalendarDayChanged
         ]
         environmentObserverTokens = names.map { name in
             NotificationCenter.default.addObserver(
@@ -1726,13 +1957,17 @@ final class CalendarMeetingAutomationController: ObservableObject {
         }
     }
 
-    private func deactivateLiveServices(removeReminders: Bool) async {
+    /// - Parameter keepsCalendar: Keeps reading the calendar for the menu. A new event
+    ///   store with every refresh would report changes that ask for the next refresh.
+    private func deactivateLiveServices(removeReminders: Bool, keepsCalendar: Bool = false) async {
         horizonRefreshTask?.cancel()
         horizonRefreshTask = nil
-        eventChangesTask?.cancel()
-        eventChangesTask = nil
-        eventChangesSessionID = nil
-        eventProvider = nil
+        if !keepsCalendar {
+            eventChangesTask?.cancel()
+            eventChangesTask = nil
+            eventChangesSessionID = nil
+            eventProvider = nil
+        }
         browserResolver = nil
         collectorShouldBeRunning = false
         cameraCollectorShouldBeRunning = false

@@ -32,7 +32,11 @@ enum FrenchNumberWordParser {
             guard index < normalizedWords.count else { return nil }
         }
 
-        guard let integer = parseInteger(normalizedWords, startingAt: index, allowLeadingArticleOne: isNegative) else {
+        guard let integer = parseInteger(
+            normalizedWords,
+            startingAt: index,
+            allowLeadingArticleOne: isNegative || startsWithOneDecimal(at: index, in: normalizedWords)
+        ) else {
             return nil
         }
         index = integer.nextIndex
@@ -61,65 +65,33 @@ enum FrenchNumberWordParser {
         allowLeadingArticleOne: Bool
     ) -> (value: Int, nextIndex: Int)? {
         guard startIndex < words.count else { return nil }
-        var total = 0
-        var current = 0
+        var number = NumberWordAccumulator()
         var index = startIndex
-        var consumed = false
-        var lastWasPlainSmallNumber = false
 
-        while index < words.count {
-            let word = words[index]
-
-            if ["million", "millions"].contains(word) {
-                total += max(current, 1) * 1_000_000
-                current = 0
+        parsing: while index < words.count {
+            switch words[index] {
+            case "million", "millions":
+                guard number.applyScale(1_000_000) else { break parsing }
                 index += 1
-                consumed = true
-                lastWasPlainSmallNumber = false
-                continue
-            }
-
-            if word == "mille" {
-                total += max(current, 1) * 1_000
-                current = 0
+            case "mille":
+                guard number.applyScale(1_000) else { break parsing }
                 index += 1
-                consumed = true
-                lastWasPlainSmallNumber = false
-                continue
-            }
-
-            if ["cent", "cents"].contains(word) {
-                current = max(current, 1) * 100
+            case "cent", "cents":
+                guard number.applyHundred() else { break parsing }
                 index += 1
-                consumed = true
-                lastWasPlainSmallNumber = false
-                continue
+            default:
+                let allowArticleOne = (index == startIndex && allowLeadingArticleOne)
+                    || number.takesUnit
+                    || (index + 1 < words.count
+                        && ["cent", "cents", "mille", "million", "millions"].contains(words[index + 1]))
+                guard let segment = parseUnderHundred(words, startingAt: index, allowArticleOne: allowArticleOne),
+                      number.add(segment.value) else { break parsing }
+                index = segment.nextIndex
             }
-
-            let allowArticleOne = allowsArticleOne(
-                at: index,
-                in: words,
-                startIndex: startIndex,
-                allowLeadingArticleOne: allowLeadingArticleOne,
-                current: current,
-                total: total
-            )
-            guard let segment = parseUnderHundred(words, startingAt: index, allowArticleOne: allowArticleOne) else {
-                break
-            }
-
-            if lastWasPlainSmallNumber, segment.value < 10 {
-                break
-            }
-
-            current += segment.value
-            index = segment.nextIndex
-            consumed = true
-            lastWasPlainSmallNumber = segment.value < 10 && !allowArticleOne
+            number.advance(to: index)
         }
 
-        guard consumed else { return nil }
-        return (total + current, index)
+        return number.result
     }
 
     private static func parseUnderHundred(
@@ -178,16 +150,13 @@ enum FrenchNumberWordParser {
             return (base, startIndex)
         }
 
-        if base == 60, index < words.count, let teen = teenValues[words[index]] {
-            return (base + teen, index + 1)
-        }
-
-        if base == 80, index < words.count {
+        // "soixante-dix-sept" and "quatre-vingt-dix-sept" count on from ten.
+        if base == 60 || base == 80, index < words.count {
             if words[index] == "dix",
                index + 1 < words.count,
                let unit = unitValue(words[index + 1], allowArticleOne: true),
                unit >= 7 {
-                return (90 + unit, index + 2)
+                return (base + 10 + unit, index + 2)
             }
 
             if let teen = teenValues[words[index]] {
@@ -235,24 +204,12 @@ enum FrenchNumberWordParser {
         return value
     }
 
-    private static func allowsArticleOne(
-        at index: Int,
-        in words: [String],
-        startIndex: Int,
-        allowLeadingArticleOne: Bool,
-        current: Int,
-        total: Int
-    ) -> Bool {
-        if index == startIndex, allowLeadingArticleOne {
-            return true
-        }
-
-        if current >= 100 || total > 0 {
-            return true
-        }
-
-        guard index + 1 < words.count else { return false }
-        return ["cent", "cents", "mille", "million", "millions"].contains(words[index + 1])
+    /// "un virgule cinq" is a number, "un point final" is not.
+    private static func startsWithOneDecimal(at index: Int, in words: [String]) -> Bool {
+        index + 2 < words.count
+            && words[index] == "un"
+            && decimalSeparator(for: words[index + 1]) != nil
+            && unitValue(words[index + 2], allowArticleOne: true) != nil
     }
 
     private static let wordLocale = Locale(identifier: "fr_FR")

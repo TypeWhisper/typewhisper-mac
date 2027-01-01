@@ -1175,6 +1175,41 @@ final class SpeechPunctuationServiceTests: XCTestCase {
     }
 
     @MainActor
+    func testPipelineInsertsRawTranscriptWhenACustomWorkflowAnswersWithItsReasoning() async throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(directory) }
+        let pipeline = makePipeline(appSupportDirectory: directory)
+        let rawText = "Could you bring the blue sail to the north pier before noon?"
+        let reasoning = String(repeating: "I should review the glossary first. ", count: 75)
+        let workflow = Workflow(
+            name: "Edit prose", template: .custom, trigger: .manual(),
+            behavior: WorkflowBehavior(settings: ["instruction": "You edit my dictated text."])
+        )
+        let service = WorkflowTextProcessingService(
+            promptProcessor: { _, _, _, _, _ in reasoning },
+            appleTranslator: nil
+        )
+
+        let result = try await pipeline.process(
+            text: rawText,
+            context: PostProcessingContext(language: "en"),
+            llmHandler: { text in try await service.process(workflow: workflow, text: text) },
+            llmStepName: "Workflow",
+            normalizeNumbers: false,
+            llmFailureFallbackText: rawText
+        )
+
+        XCTAssertEqual(result.text, rawText)
+        XCTAssertEqual(
+            result.fallback,
+            PostProcessingFallback(
+                failedStep: "Workflow",
+                reason: WorkflowOutputCheck.Failure.tooLong.localizedDescription
+            )
+        )
+    }
+
+    @MainActor
     func testPipelineDoesNotTreatCancellationAsRawFallback() async throws {
         let appSupportDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

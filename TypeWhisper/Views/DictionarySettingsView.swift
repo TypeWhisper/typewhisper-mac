@@ -101,6 +101,7 @@ struct DictionarySettingsView: View {
                 ) {
                     PremiumCorrectionLearningSettingsView(
                         licenseService: .shared,
+                        premiumAccount: ServiceContainer.shared.premiumAccountService,
                         correctionLearningService: ServiceContainer.shared.targetAppCorrectionLearningService,
                         onManageAccess: { PremiumSettingsWindowManager.shared.present(.access) }
                     )

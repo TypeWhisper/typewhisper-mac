@@ -37,6 +37,7 @@ struct WorkflowLLMRequest: Equatable, Sendable {
     /// Set when neither the engine nor the settings named the dictation's language:
     /// each request then guesses it from the text it sends (see `DictatedTextLanguage`).
     var inferredLanguageHintStyle: WorkflowLanguageHintStyle? = nil
+    var outputCheck: WorkflowOutputCheck? = nil
 }
 
 /// Guesses the language of dictated text for a workflow prompt. Engines such as
@@ -203,23 +204,15 @@ struct WorkflowTextProcessingService {
             let behavior = workflow.behavior
             let prompt = inlineCommandPrompt(workflow: workflow, resolvedOutputFormat: resolvedOutputFormat)
                 + screenContextBlock
-            if let effortPromptProcessor {
-                return try await effortPromptProcessor(
-                    prompt,
-                    text,
-                    Self.trimmedOrNil(behavior.providerId),
-                    Self.trimmedOrNil(behavior.cloudModel),
-                    behavior.temperatureDirective,
-                    Self.trimmedOrNil(behavior.effortId)
-                )
-            }
-            return try await promptProcessor(
-                prompt,
-                text,
-                Self.trimmedOrNil(behavior.providerId),
-                Self.trimmedOrNil(behavior.cloudModel),
-                behavior.temperatureDirective
+            let request = WorkflowLLMRequest(
+                systemPrompt: prompt,
+                providerId: Self.trimmedOrNil(behavior.providerId),
+                cloudModel: Self.trimmedOrNil(behavior.cloudModel),
+                temperatureDirective: behavior.temperatureDirective,
+                effortId: Self.trimmedOrNil(behavior.effortId),
+                outputCheck: WorkflowOutputCheck(workflow: workflow, resolvedOutputFormat: resolvedOutputFormat)
             )
+            return try await process(request: request, text: text)
         }
 
         if workflow.usesAppleTranslate {
@@ -249,7 +242,8 @@ struct WorkflowTextProcessingService {
                 temperatureDirective: request.temperatureDirective,
                 effortId: request.effortId,
                 providerResolution: request.providerResolution,
-                inferredLanguageHintStyle: request.inferredLanguageHintStyle
+                inferredLanguageHintStyle: request.inferredLanguageHintStyle,
+                outputCheck: request.outputCheck
             )
         }
 
@@ -428,8 +422,8 @@ struct WorkflowTextProcessingService {
     /// including per-workflow overrides and the global LLM fallback list.
     func process(request: WorkflowLLMRequest, text: String) async throws -> String {
         let systemPrompt = Self.systemPrompt(of: request, for: text)
-        if let effortPromptProcessor {
-            return try await effortPromptProcessor(
+        let answer = if let effortPromptProcessor {
+            try await effortPromptProcessor(
                 systemPrompt,
                 text,
                 request.providerId,
@@ -437,14 +431,16 @@ struct WorkflowTextProcessingService {
                 request.temperatureDirective,
                 request.effortId
             )
+        } else {
+            try await promptProcessor(
+                systemPrompt,
+                text,
+                request.providerId,
+                request.cloudModel,
+                request.temperatureDirective
+            )
         }
-        return try await promptProcessor(
-            systemPrompt,
-            text,
-            request.providerId,
-            request.cloudModel,
-            request.temperatureDirective
-        )
+        return try request.outputCheck?.checked(answer, input: text) ?? answer
     }
 
     /// The request's system prompt for `text`, with the language guessed from `text`
@@ -510,7 +506,8 @@ struct WorkflowTextProcessingService {
             effortId: Self.trimmedOrNil(behavior.effortId),
             inferredLanguageHintStyle: languageIsUnknown && workflow.infersLanguageFromDictation
                 ? workflow.languageHintStyle
-                : nil
+                : nil,
+            outputCheck: WorkflowOutputCheck(workflow: workflow, resolvedOutputFormat: resolvedOutputFormat)
         )
     }
 

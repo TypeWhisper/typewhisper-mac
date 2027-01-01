@@ -67,7 +67,7 @@ private final class EventKitChangeBridge: @unchecked Sendable {
     }
 }
 
-actor EventKitCalendarMeetingProvider: CalendarMeetingEventProviding {
+actor EventKitCalendarMeetingProvider: CalendarMeetingEventProviding, UpcomingMeetingProviding {
     private let store: EKEventStore
     private let linkParser: MeetingLinkParser
     private let changeBridge: EventKitChangeBridge
@@ -81,8 +81,13 @@ actor EventKitCalendarMeetingProvider: CalendarMeetingEventProviding {
         changeBridge = EventKitChangeBridge(store: store)
     }
 
+    /// What macOS noted earlier. Reading it neither asks nor opens the calendar.
+    nonisolated static var currentAuthorization: CalendarMeetingCalendarAuthorization {
+        mapAuthorization(EKEventStore.authorizationStatus(for: .event))
+    }
+
     func authorizationStatus() -> CalendarMeetingCalendarAuthorization {
-        Self.mapAuthorization(EKEventStore.authorizationStatus(for: .event))
+        Self.currentAuthorization
     }
 
     func requestFullAccess() async throws -> Bool {
@@ -164,6 +169,50 @@ actor EventKitCalendarMeetingProvider: CalendarMeetingEventProviding {
                 attendees: (event.attendees ?? []).map(Self.participantMetadata)
             )
         }
+    }
+
+    func upcomingMeetings(
+        in interval: DateInterval,
+        calendarIDs: Set<String>?
+    ) throws -> [UpcomingMeeting] {
+        try requireFullAccess()
+        guard interval.duration > 0 else { return [] }
+        let calendars = calendarIDs.map { ids in
+            store.calendars(for: .event).filter { ids.contains($0.calendarIdentifier) }
+        }
+        // EventKit reads an empty list like nil, as all calendars.
+        if let calendars, calendars.isEmpty { return [] }
+        let predicate = store.predicateForEvents(withStart: interval.start, end: interval.end, calendars: calendars)
+        return UpcomingMeeting.meetings(in: store.events(matching: predicate).compactMap(Self.snapshot))
+    }
+
+    static func snapshot(_ event: EKEvent) -> CalendarEventSnapshot? {
+        guard let eventIdentifier = normalized(event.eventIdentifier),
+              let startDate = event.startDate,
+              let endDate = event.endDate else {
+            return nil
+        }
+        let attendees = event.attendees ?? []
+        return CalendarEventSnapshot(
+            eventIdentifier: eventIdentifier,
+            externalIdentifier: normalized(event.calendarItemExternalIdentifier),
+            title: event.title ?? "",
+            startDate: startDate,
+            endDate: endDate,
+            isAllDay: event.isAllDay,
+            isCanceled: event.status == .canceled,
+            isFree: event.availability == .free,
+            participationStatus: participationStatus(for: event),
+            hasOtherParticipants: CalendarMeetingOccurrence.hasOtherParticipants(
+                organizer: event.organizer.flatMap(personMetadata),
+                attendees: attendees.compactMap(personMetadata)
+            ),
+            url: event.url,
+            location: normalized(event.location),
+            notes: event.notes,
+            organizer: event.organizer.map(participantMetadata),
+            attendees: attendees.map(participantMetadata)
+        )
     }
 
     private func requireFullAccess() throws {

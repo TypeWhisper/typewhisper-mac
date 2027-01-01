@@ -550,6 +550,195 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertEqual(transcripts.count, 1)
     }
 
+    func testRecorderTranscriptAndSpeakerRecordCarryDictionaryCorrections() async throws {
+        try preserveStandardDefaults()
+        setupPluginManager(groqBehavior: .timed(
+            text: "Fennel Bay runs the build. Ship Fennel Bay today.",
+            segments: [
+                PluginTranscriptionSegment(text: "Fennel Bay runs the build.", start: 0, end: 0.4),
+                PluginTranscriptionSegment(text: "Ship Fennel Bay today.", start: 0.5, end: 0.9),
+            ],
+            words: []
+        ))
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("groq")
+        let dictionary = DictionaryService(appSupportDirectory: makeTemporaryDirectory())
+        dictionary.addEntry(type: .correction, original: "Fennel Bay", replacement: "Fenelbay", caseSensitive: true)
+        let viewModel = makeFinalTranscriptionViewModel(
+            defaults: try makeDefaults(),
+            modelManager: modelManager,
+            dictionaryService: dictionary
+        )
+        viewModel.detectSpeakers = true
+        var inputs: [SpeakerRecordingInput] = []
+        viewModel.speakerRecordIntake = { input in
+            inputs.append(input)
+            return UUID()
+        }
+        var events: [RecorderTranscriptReadyPayload] = []
+        EventBus.shared.emissionObserverForTesting = { event in
+            guard case .recorderTranscriptReady(let payload) = event else { return }
+            events.append(payload)
+        }
+
+        let sessionID = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
+        _ = try viewModel.apiStopRecording()
+        let session = try await waitForRecorderSession(viewModel, id: sessionID, status: .completed)
+
+        let corrected = "Fenelbay runs the build. Ship Fenelbay today."
+        XCTAssertEqual(session.text, corrected)
+        XCTAssertEqual(dictionary.corrections.first?.usageCount, 1)
+        let event = try XCTUnwrap(events.first)
+        XCTAssertEqual(event.text, corrected)
+        XCTAssertEqual(try String(contentsOfFile: event.transcriptFilePath, encoding: .utf8), corrected)
+        let input = try XCTUnwrap(inputs.first)
+        XCTAssertEqual(input.result.text, corrected)
+        XCTAssertEqual(input.result.segments.map(\.text), ["Fenelbay runs the build.", "Ship Fenelbay today."])
+    }
+
+    func testCorrectionAcrossSegmentsReachesTheSegmentsAndKeepsOtherTimes() {
+        let dictionary = DictionaryService(appSupportDirectory: makeTemporaryDirectory())
+        dictionary.addEntry(type: .correction, original: "Fennel Bay", replacement: "Fenelbay", caseSensitive: true)
+        func corrected(_ text: String, _ segments: [(String, String?)]) -> [TranscriptionSegment] {
+            TranscriptionResult(
+                text: text, detectedLanguage: "en", duration: 4, processingTime: 0, engineUsed: "test",
+                segments: segments.enumerated().map { index, segment in
+                    TranscriptionSegment(
+                        text: segment.0, start: Double(index), end: Double(index) + 0.9, speakerLabel: segment.1
+                    )
+                }
+            ).applyingCorrections(using: dictionary, language: "en").segments
+        }
+        let text = "Good morning. We ship Fennel Bay today. Thanks."
+        let parts = ["Good morning.", "We ship Fennel", "Bay today.", "Thanks."]
+
+        let joined = corrected(text, parts.map { ($0, nil) })
+        XCTAssertEqual(joined.map(\.text), ["Good morning.", "We ship Fenelbay today.", "Thanks."])
+        XCTAssertEqual(joined.map(\.start), [0, 1, 3])
+        XCTAssertEqual(joined.map(\.end), [0.9, 2.9, 3.9])
+        XCTAssertEqual(dictionary.corrections.first?.usageCount, 1)
+
+        // Two people never share a segment.
+        XCTAssertEqual(corrected(text, zip(parts, ["A", "A", "B", "B"]).map { ($0, $1) }).map(\.text), parts)
+
+        // A rule that changes the end of every segment is no reason to join them.
+        dictionary.addEntry(type: .correction, original: "$", replacement: " End", isRegex: true)
+        XCTAssertEqual(corrected("One. Two. Three. Four.", ["One.", "Two.", "Three.", "Four."].map { ($0, nil) }).prefix(2).map(\.start), [0, 1])
+    }
+
+    func testLivePreviewStandingInForTheTranscriptCarriesDictionaryCorrections() async throws {
+        try preserveStandardDefaults()
+        let dictionary = DictionaryService(appSupportDirectory: makeTemporaryDirectory())
+        dictionary.addEntry(type: .correction, original: "Fennel Bay", replacement: "Fenelbay", caseSensitive: true)
+        let viewModel = makeViewModel(
+            defaults: try makeDefaults(),
+            recorderService: makeRecorderService(recordingsDirectory: makeTemporaryDirectory()),
+            dictionaryService: dictionary
+        )
+        viewModel.transcriptionEnabled = false
+        viewModel.livePreviewEnabled = true
+
+        let sessionID = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
+        viewModel.partialText = "Ship Fennel Bay today."
+        _ = try viewModel.apiStopRecording()
+
+        let session = try await waitForRecorderSession(viewModel, id: sessionID, status: .completed)
+        XCTAssertEqual(session.text, "Ship Fenelbay today.")
+        XCTAssertEqual(viewModel.partialText, session.text)
+    }
+
+    func testDeletingFinalTextDoesNotResurrectAnEarlierPreview() async throws {
+        try preserveStandardDefaults()
+        setupPluginManager(groqBehavior: .success("filler"))
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("groq")
+        let dictionary = DictionaryService(appSupportDirectory: makeTemporaryDirectory())
+        dictionary.addEntry(type: .correction, original: "filler", replacement: "")
+        let viewModel = makeFinalTranscriptionViewModel(
+            defaults: try makeDefaults(), modelManager: modelManager, dictionaryService: dictionary
+        )
+        viewModel.livePreviewEnabled = true
+        viewModel.detectSpeakers = true
+        viewModel.speakerRecordIntake = { _ in
+            XCTFail("Empty text must not be transcribed again for speaker timing")
+            return nil
+        }
+        var finalPreview: String?
+        EventBus.shared.emissionObserverForTesting = { event in
+            if case .partialTranscriptionUpdate(let update) = event, update.isFinal {
+                finalPreview = update.text
+            }
+        }
+
+        let id = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
+        viewModel.partialText = "obsolete preview"
+        _ = try viewModel.apiStopRecording()
+        let session = try await waitForRecorderSession(viewModel, id: id, status: .completed)
+
+        XCTAssertNil(session.text)
+        XCTAssertEqual(finalPreview, "")
+        XCTAssertEqual(viewModel.partialText, "")
+        let file = URL(fileURLWithPath: try XCTUnwrap(session.outputFile))
+            .deletingPathExtension().appendingPathExtension("txt")
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "")
+    }
+
+    func testEmptyEngineOutputUsesCorrectedPreviewEvenWithPrefixRule() async throws {
+        try preserveStandardDefaults()
+        setupPluginManager(groqBehavior: .empty)
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("groq")
+        let dictionary = DictionaryService(appSupportDirectory: makeTemporaryDirectory())
+        dictionary.addEntry(type: .correction, original: "^", replacement: "Notes: ", isRegex: true)
+        let viewModel = makeFinalTranscriptionViewModel(
+            defaults: try makeDefaults(), modelManager: modelManager, dictionaryService: dictionary
+        )
+        viewModel.livePreviewEnabled = true
+        var history: [String] = []
+        viewModel.recorderTranscriptIntake = { history.append($0.text) }
+
+        let id = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
+        viewModel.partialText = "mint tea"
+        _ = try viewModel.apiStopRecording()
+        let session = try await waitForRecorderSession(viewModel, id: id, status: .completed)
+
+        XCTAssertEqual(session.text, "Notes: mint tea")
+        XCTAssertEqual(viewModel.partialText, session.text)
+        XCTAssertEqual(history, ["Notes: mint tea"])
+        XCTAssertEqual(dictionary.corrections.first?.usageCount, 1)
+    }
+
+    func testTranscribingARecordingAgainAppliesDictionaryCorrections() async throws {
+        try preserveStandardDefaults()
+        setupPluginManager(groqBehavior: .success("Notes from Fennel Bay"))
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("groq")
+        let recordingsDirectory = makeTemporaryDirectory()
+        let audioURL = recordingsDirectory.appendingPathComponent("Meeting.wav")
+        let transcriptURL = audioURL.deletingPathExtension().appendingPathExtension("txt")
+        try Data("audio".utf8).write(to: audioURL)
+        try "old transcript".write(to: transcriptURL, atomically: true, encoding: .utf8)
+        let dictionary = DictionaryService(appSupportDirectory: makeTemporaryDirectory())
+        dictionary.addEntry(type: .correction, original: "Fennel Bay", replacement: "Fenelbay", caseSensitive: true)
+        let viewModel = makeViewModel(
+            defaults: try makeDefaults(),
+            modelManager: modelManager,
+            recorderService: makeRecorderService(recordingsDirectory: recordingsDirectory),
+            dictionaryService: dictionary,
+            audioSamplesLoader: { _ in [0.25, -0.25] }
+        )
+        viewModel.loadRecordings()
+        try await waitForRecordingsToLoad(viewModel, count: 1)
+
+        viewModel.transcribeRecording(try XCTUnwrap(viewModel.recordings.first))
+        try await waitForRetranscriptionToFinish(
+            viewModel,
+            recordingsSatisfy: { $0.recordings.first?.transcript == "Notes from Fenelbay" }
+        )
+
+        XCTAssertEqual(try String(contentsOf: transcriptURL, encoding: .utf8), "Notes from Fenelbay")
+    }
+
     func testEarlierTranscriptsAreImportedIntoHistoryOnce() async throws {
         let directory = makeTemporaryDirectory()
         let withID = directory.appendingPathComponent("with-id.wav")
@@ -4203,6 +4392,73 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.recordings.first?.transcriptionFailure?.phase, .emptyResult)
     }
 
+    func testEmptyRetranscriptionPreservesPreviousTextEvenWithPrefixRule() async throws {
+        try preserveStandardDefaults()
+        setupPluginManager(groqBehavior: .empty)
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("groq")
+        let recordingsDirectory = makeTemporaryDirectory()
+        let audioURL = recordingsDirectory.appendingPathComponent("Meeting.wav")
+        try Data("audio".utf8).write(to: audioURL)
+        let transcriptURL = recordingsDirectory.appendingPathComponent("Meeting.txt")
+        try "previous notes".write(to: transcriptURL, atomically: true, encoding: .utf8)
+        let dictionary = DictionaryService(appSupportDirectory: makeTemporaryDirectory())
+        dictionary.addEntry(type: .correction, original: "^", replacement: "Notes: ", isRegex: true)
+        let viewModel = makeViewModel(
+            defaults: try makeDefaults(),
+            modelManager: modelManager,
+            recorderService: makeRecorderService(recordingsDirectory: recordingsDirectory),
+            dictionaryService: dictionary,
+            audioSamplesLoader: { _ in [0.25, -0.25] }
+        )
+        viewModel.loadRecordings()
+        try await waitForRecordingsToLoad(viewModel, count: 1)
+
+        viewModel.transcribeRecording(try XCTUnwrap(viewModel.recordings.first))
+        try await waitForRetranscriptionToFinish(
+            viewModel,
+            recordingsSatisfy: {
+                $0.recordings.first?.transcriptionFailure?.phase == .emptyResult
+            }
+        )
+
+        XCTAssertEqual(try String(contentsOf: transcriptURL, encoding: .utf8), "previous notes")
+        XCTAssertEqual(dictionary.corrections.first?.usageCount, 0)
+    }
+
+    func testRetranscriptionADeletionRuleClearsPreservesPreviousText() async throws {
+        try preserveStandardDefaults()
+        setupPluginManager(groqBehavior: .success("filler"))
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("groq")
+        let recordingsDirectory = makeTemporaryDirectory()
+        let audioURL = recordingsDirectory.appendingPathComponent("Meeting.wav")
+        try Data("audio".utf8).write(to: audioURL)
+        let transcriptURL = recordingsDirectory.appendingPathComponent("Meeting.txt")
+        try "previous notes".write(to: transcriptURL, atomically: true, encoding: .utf8)
+        let dictionary = DictionaryService(appSupportDirectory: makeTemporaryDirectory())
+        dictionary.addEntry(type: .correction, original: "filler", replacement: "")
+        let viewModel = makeViewModel(
+            defaults: try makeDefaults(),
+            modelManager: modelManager,
+            recorderService: makeRecorderService(recordingsDirectory: recordingsDirectory),
+            dictionaryService: dictionary,
+            audioSamplesLoader: { _ in [0.25, -0.25] }
+        )
+        viewModel.loadRecordings()
+        try await waitForRecordingsToLoad(viewModel, count: 1)
+
+        viewModel.transcribeRecording(try XCTUnwrap(viewModel.recordings.first))
+        try await waitForRetranscriptionToFinish(
+            viewModel,
+            recordingsSatisfy: {
+                $0.recordings.first?.transcriptionFailure?.phase == .emptyResult
+            }
+        )
+
+        XCTAssertEqual(try String(contentsOf: transcriptURL, encoding: .utf8), "previous notes")
+    }
+
     func testRetranscriptionSaveFailurePreservesExistingTranscriptAndRecordsFailure() async throws {
         try preserveStandardDefaults()
         setupPluginManager(groqBehavior: .success("replacement"))
@@ -5492,7 +5748,8 @@ final class AudioRecorderViewModelTests: XCTestCase {
         recordingsDirectory: URL? = nil,
         samples: [Float] = Array(repeating: 0.25, count: Int(AudioRecorderService.transcriptionSampleRate)),
         fileDownloader: UbiquitousFileDownloader = .live,
-        speechRegionDetector: any SpeechRegionDetecting = WholeRecordingSpeechDetector()
+        speechRegionDetector: any SpeechRegionDetecting = WholeRecordingSpeechDetector(),
+        dictionaryService: DictionaryService? = nil
     ) -> AudioRecorderViewModel {
         let recorderService = makeRecorderService(
             recordingsDirectory: recordingsDirectory ?? makeTemporaryDirectory(),
@@ -5502,6 +5759,7 @@ final class AudioRecorderViewModelTests: XCTestCase {
             defaults: defaults,
             modelManager: modelManager,
             recorderService: recorderService,
+            dictionaryService: dictionaryService,
             fileDownloader: fileDownloader,
             speechRegionDetector: speechRegionDetector
         )

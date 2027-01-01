@@ -67,7 +67,7 @@ final class PremiumSettingsViewTests: XCTestCase {
         let free = access()
         XCTAssertEqual(free.summary, .locked)
         XCTAssertEqual(free.requirement(for: .calendarMeeting), .commercialOrPremiumAccount)
-        XCTAssertEqual(free.requirement(for: .correctionLearning), .commercialLicense)
+        XCTAssertEqual(free.requirement(for: .correctionLearning), .commercialOrPremiumAccount)
         XCTAssertEqual(free.requirement(for: .cloudSync), .premiumAccount)
 
         let supporter = access(isSupporter: true)
@@ -93,7 +93,7 @@ final class PremiumSettingsViewTests: XCTestCase {
         let account = access(hasPremiumEntitlement: true, isSignedIn: true)
         XCTAssertEqual(account.summary, .premiumAccount)
         XCTAssertEqual(account.requirement(for: .calendarMeeting), .available)
-        XCTAssertEqual(account.requirement(for: .correctionLearning), .commercialLicense)
+        XCTAssertEqual(account.requirement(for: .correctionLearning), .available)
         XCTAssertEqual(account.requirement(for: .cloudSync), .available)
 
         let signedOutAccount = access(hasPremiumEntitlement: true, isSignedIn: false)
@@ -126,7 +126,7 @@ final class PremiumSettingsViewTests: XCTestCase {
         let account = access(hasPremiumEntitlement: true, isSignedIn: true)
         XCTAssertEqual(account.action(for: .speakerWorkspace), .openSettings(.speakerWorkspace))
         XCTAssertEqual(account.action(for: .calendarMeeting), .openSettings(.calendarMeeting))
-        XCTAssertEqual(account.action(for: .correctionLearning), .manageAccess)
+        XCTAssertEqual(account.action(for: .correctionLearning), .openSettings(.correctionLearning))
         XCTAssertEqual(account.action(for: .cloudSync), .openSettings(.cloudSync))
         XCTAssertEqual(account.action(for: .pairedDevices), .openSettings(.pairedDevices))
     }
@@ -149,7 +149,7 @@ final class PremiumSettingsViewTests: XCTestCase {
                         )
                         XCTAssertEqual(
                             snapshot.requirement(for: .correctionLearning) == .available,
-                            hasCommercialLicense
+                            hasCommercialLicense || hasPremiumEntitlement
                         )
                         XCTAssertEqual(
                             snapshot.requirement(for: .cloudSync) == .available,

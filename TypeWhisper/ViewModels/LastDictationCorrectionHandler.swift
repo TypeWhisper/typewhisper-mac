@@ -13,10 +13,12 @@ struct LastDictationCorrectionTarget: Equatable, Identifiable, Sendable {
 }
 
 /// Whether a confirmed correction may teach the Dictionary. Mirrors the gate of learning
-/// from edits after insertion: a Commercial license and the setting turned on.
+/// from edits after insertion: a Commercial license or an active Premium account,
+/// and the setting turned on.
 enum CorrectionLearningAvailability: Equatable, Sendable {
     case available
     case turnedOff
+    /// Neither a Commercial license nor an active Premium account.
     case requiresLicense
     /// The edition does not offer learning from corrections, such as the App Store edition.
     case notOffered
