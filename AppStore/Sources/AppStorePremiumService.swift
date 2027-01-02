@@ -44,6 +44,9 @@ final class AppStorePremiumService: ObservableObject {
     static let termsOfUseURL = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
 
     @Published private(set) var storeKitEntitlement: AppStorePremiumEntitlement?
+    /// The App Store charges for the monthly product again. Apple does not end
+    /// a subscription because of a license.
+    @Published private(set) var subscriptionRenews = false
     @Published private(set) var hasPremiumAccess: Bool
     @Published private(set) var products: [AppStorePremiumProduct: Product] = [:]
     @Published private(set) var monthlyTrialOffer: AppStorePremiumTrialOffer?
@@ -99,7 +102,29 @@ final class AppStorePremiumService: ObservableObject {
     }
 
     var canUpgradeToLifetime: Bool {
-        activeProduct == .monthly && products[.lifetime] != nil
+        activeProduct == .monthly && !hasConnectedLifetimeAccess && products[.lifetime] != nil
+    }
+
+    /// Whether the page offers to connect a license bought outside the App
+    /// Store. Until StoreKit answers, a cached access may be a lifetime purchase.
+    var canConnectExistingLicense: Bool {
+        guard hasLoadedEntitlements || !hasPremiumAccess else { return false }
+        return AppStorePremiumPolicy.canConnectExistingLicense(
+            storeKitEntitlement: storeKitEntitlement,
+            accountEntitlement: premiumAccountService.entitlement
+        )
+    }
+
+    /// A connected license already covers Premium, and the App Store still
+    /// charges for the subscription.
+    var paysForSubscriptionNextToLicense: Bool {
+        guard activeProduct == .monthly, subscriptionRenews,
+              let account = premiumAccountService.entitlement else { return false }
+        return account.isActive && !account.isAppStorePurchase
+    }
+
+    private var hasConnectedLifetimeAccess: Bool {
+        premiumAccountService.entitlement.map { $0.isActive && $0.isLifetime } == true
     }
 
     func product(for product: AppStorePremiumProduct) -> Product? {
@@ -350,7 +375,7 @@ final class AppStorePremiumService: ObservableObject {
     /// that just arrived is included, because `currentEntitlements` may not
     /// list it yet; revoked or expired updates then never outrank an active
     /// purchase.
-    private func refreshEntitlements(including incoming: Transaction? = nil) async {
+    func refreshEntitlements(including incoming: Transaction? = nil) async {
         var transactions: [Transaction] = []
         for await result in Transaction.currentEntitlements {
             guard case .verified(let transaction) = result,
@@ -366,10 +391,24 @@ final class AppStorePremiumService: ObservableObject {
         }
 
         let resolved = AppStorePremiumPolicy.resolve(transactions.compactMap(Self.snapshot(from:)))
-        storeKitEntitlement = resolved
-        premiumTransaction = resolved.flatMap { entitlement in
+        let transaction = resolved.flatMap { entitlement in
             transactions.first { $0.id == entitlement.transactionID }
         }
+        let renews = await Self.renews(transaction)
+        premiumTransaction = transaction
+        applyStoreKitEntitlement(resolved, renews: renews)
+    }
+
+    private static func renews(_ transaction: Transaction?) async -> Bool {
+        guard let transaction, transaction.productID == AppStorePremiumProduct.monthly.productID else { return false }
+        guard case .verified(let renewal)? = await transaction.subscriptionStatus?.renewalInfo else { return true }
+        return renewal.willAutoRenew
+    }
+
+    /// Takes over what StoreKit reported.
+    func applyStoreKitEntitlement(_ entitlement: AppStorePremiumEntitlement?, renews: Bool) {
+        storeKitEntitlement = entitlement
+        subscriptionRenews = renews
         hasLoadedEntitlements = true
         updateAccess()
         scheduleExpirationCheck()
@@ -402,9 +441,7 @@ final class AppStorePremiumService: ObservableObject {
         if hasPremiumAccess != access {
             hasPremiumAccess = access
         }
-        let isLifetime = isStoreKitPremiumActive
-            ? storeKitEntitlement?.isLifetime == true
-            : premiumAccountService.entitlement?.isLifetime == true
+        let isLifetime = activeProduct == .lifetime || hasConnectedLifetimeAccess
         licenseService.applyAppStorePremiumAccess(isActive: access, isLifetime: isLifetime)
     }
 
@@ -425,6 +462,9 @@ final class AppStorePremiumService: ObservableObject {
             try? await Task.sleep(for: .seconds(upcoming.timeIntervalSinceNow + 1))
             guard !Task.isCancelled else { return }
             await self?.refreshEntitlements()
+            // Without active access, the account may know a license that is
+            // not on this Mac yet.
+            await self?.premiumAccountService.refreshIfNeeded()
         }
     }
 

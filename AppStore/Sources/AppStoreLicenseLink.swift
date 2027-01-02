@@ -118,6 +118,17 @@ enum AppStoreLicenseLinkCopy {
         )
     }
 
+    static var subscriptionStillRenews: String {
+        localizedAppText(
+            "Your TypeWhisper license already covers Premium. Your App Store subscription keeps renewing until you cancel it.",
+            de: "Deine TypeWhisper-Lizenz deckt Premium bereits ab. Dein App-Store-Abo verlängert sich weiter, bis du es kündigst.",
+            ja: "TypeWhisper ライセンスですでに Premium を利用できます。App Store のサブスクリプションは、解約するまで自動更新されます。",
+            zh: "你的 TypeWhisper 许可证已包含 Premium。App Store 订阅会继续自动续订，直到你取消为止。",
+            es: "Tu licencia de TypeWhisper ya incluye Premium. Tu suscripción del App Store se seguirá renovando hasta que la canceles.",
+            ru: "Ваша лицензия TypeWhisper уже включает Premium. Подписка App Store будет продлеваться, пока вы её не отмените."
+        )
+    }
+
     static var connected: String {
         localizedAppText(
             "Your TypeWhisper license is connected. Premium is active on this Mac.",

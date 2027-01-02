@@ -109,6 +109,11 @@ struct AppStorePremiumTrialOffer: Equatable, Sendable {
     }
 }
 
+extension CrossDevicePremiumEntitlement {
+    /// The account got Premium from an App Store purchase, not from a license.
+    var isAppStorePurchase: Bool { source == "storeKit" }
+}
+
 /// Pure decisions about App Store Premium, kept apart from StoreKit so they can
 /// be unit tested.
 enum AppStorePremiumPolicy {
@@ -178,6 +183,36 @@ enum AppStorePremiumPolicy {
         now: Date = Date()
     ) -> Bool {
         storeKitEntitlement?.isActive(at: now) == true || hasAccountEntitlement
+    }
+
+    /// An App Store trial or subscription does not stand in the way of a license
+    /// bought elsewhere. Lifetime access and a license that is already connected
+    /// leave nothing to connect.
+    static func canConnectExistingLicense(
+        storeKitEntitlement: AppStorePremiumEntitlement?,
+        accountEntitlement: CrossDevicePremiumEntitlement?,
+        now: Date = Date()
+    ) -> Bool {
+        if let storeKitEntitlement, storeKitEntitlement.isLifetime, storeKitEntitlement.isActive(at: now) {
+            return false
+        }
+        guard let accountEntitlement, accountEntitlement.isActive else { return true }
+        return accountEntitlement.isAppStorePurchase && !accountEntitlement.isLifetime
+    }
+
+    /// The server answers a linked purchase with the access it checked last, so
+    /// every renewal of a subscription would replace a connected license that
+    /// has an end date. The account keeps what it has, unless the purchase is
+    /// worth more.
+    static func keepsAccountEntitlement(
+        _ current: CrossDevicePremiumEntitlement?,
+        afterLinkingPurchase answer: CrossDevicePremiumEntitlement
+    ) -> Bool {
+        guard let current, current.isActive else { return false }
+        if current.isLifetime, !answer.isLifetime { return true }
+        return !current.isAppStorePurchase
+            && answer.isAppStorePurchase
+            && !(answer.isActive && answer.isLifetime)
     }
 
     /// Only production purchases are linked to the TypeWhisper account. Sandbox
