@@ -1052,6 +1052,27 @@ final class ForegroundHandoffTests: XCTestCase {
         XCTAssertEqual(opened, ["settings", "history"])
     }
 
+    func testTimeoutOfFinishedHandoffDoesNotEndTheNextOne() async throws {
+        let center = NotificationCenter()
+        let handoff = ForegroundHandoff(notificationCenter: center, timeout: 1)
+        var opened: [String] = []
+
+        handoff.perform(ifNeeded: true, handOver: {
+            center.post(name: NSApplication.didResignActiveNotification, object: nil)
+            return true
+        }) { opened.append("settings") }
+        XCTAssertEqual(opened, ["settings"])
+
+        // A leftover timeout would fire about 300 ms into the second handoff.
+        try await Task.sleep(for: .milliseconds(700))
+        let start = ContinuousClock.now
+        let completed = expectation(description: "second handoff reaches its own timeout")
+        handoff.perform(ifNeeded: true, handOver: { true }) { completed.fulfill() }
+        await fulfillment(of: [completed], timeout: 10)
+
+        XCTAssertGreaterThanOrEqual(ContinuousClock.now - start, .seconds(1))
+    }
+
     func testCompletesImmediatelyWhenNoAppCanTakeOver() {
         let handoff = ForegroundHandoff(notificationCenter: NotificationCenter(), timeout: 60)
         var completed = false

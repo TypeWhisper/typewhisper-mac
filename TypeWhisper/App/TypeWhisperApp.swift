@@ -834,14 +834,14 @@ final class ForegroundHandoff {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.finish() }
         }
-        guard handOver() else {
-            finish()
-            return
-        }
+        // Started first, because the app can resign active while it hands over.
         timeoutTask = Task { [weak self, timeout] in
             try? await Task.sleep(for: .seconds(timeout))
             guard !Task.isCancelled else { return }
             self?.finish()
+        }
+        if !handOver() {
+            finish()
         }
     }
 
