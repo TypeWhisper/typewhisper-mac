@@ -750,9 +750,8 @@ enum NumberWordNormalizer {
             let next = candidates[position].tokenIndex + 2
             guard next < tokens.count else { return nil }
             func noun(behind index: Int) -> String? {
-                guard index + 2 < tokens.count, tokens[index + 2].isWord, isWordConnector(tokens[index + 1].text) else {
-                    return nil
-                }
+                guard index + 2 < tokens.count, tokens[index + 2].isWord, isWordConnector(tokens[index + 1].text),
+                      !tokens[index + 1].text.contains(where: \.isNewline) else { return nil }
                 return normalizedWord(
                     at: index + 2, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords
                 )
