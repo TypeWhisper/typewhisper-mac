@@ -442,12 +442,12 @@ enum NumberWordNormalizer {
         let start = run[0].startIndex
         let firstWord = normalizedWord(at: start, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords)
         let isScale = NumberWordContext.isScale(firstWord, value: wordParser.value(of: firstWord))
-        func isGap(_ index: Int) -> Bool {
+        func isGap(_ index: Int, hyphens: Bool) -> Bool {
             guard tokens.indices.contains(index) else { return false }
             let text = tokens[index].text
             // "10-zwanzig Euro" is a range, "17-tausend" is not.
             return isWordConnector(text) && !text.contains(where: \.isNewline)
-                && (isScale || !text.contains(where: { $0 == "-" || $0 == "\u{2011}" }))
+                && (hyphens || !text.contains(where: { $0 == "-" || $0 == "\u{2011}" }))
         }
 
         // "555 one two three four" is a phone number.
@@ -466,17 +466,25 @@ enum NumberWordNormalizer {
         }
 
         var current = start
-        while current > 1, isGap(current - 1) {
-            if tokens[current - 2].isDigit { return true }
-            guard tokens[current - 2].isWord, NumberWordContext.continuesDigits(normalizedWord(
+        // "3-hundred fifty" belongs to the digits like "3-hundred".
+        var hyphens = isScale
+        while current > 1 {
+            if tokens[current - 2].isDigit {
+                if isGap(current - 1, hyphens: hyphens) { return true }
+                break
+            }
+            guard tokens[current - 2].isWord else { break }
+            let word = normalizedWord(
                 at: current - 2, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords
-            )) else { break }
+            )
+            hyphens = hyphens || NumberWordContext.isScale(word, value: nil)
+            guard NumberWordContext.continuesDigits(word), isGap(current - 1, hyphens: hyphens) else { break }
             current -= 2
         }
         let end = run[run.count - 1].endIndex
         // "December twenty 2026" and "the fifth 10 minute call"
         return !isCode && around.month == nil && !run[run.count - 1].words.isOrdinal
-            && isGap(end) && tokens.indices.contains(end + 1) && tokens[end + 1].isDigit
+            && isGap(end, hyphens: isScale) && tokens.indices.contains(end + 1) && tokens[end + 1].isDigit
     }
 
     // MARK: - Clock times and years
@@ -728,15 +736,22 @@ enum NumberWordNormalizer {
         var words = candidates.map {
             normalizedWord(at: $0.tokenIndex, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords)
         }
+        var line = wordsOnLine(words, candidates, in: tokens)
+        if line.count < words.count {
+            // The next line can only end a range: "between one hundred and fifty dollars\nand two hundred dollars".
+            let next = line.count
+            words = words[next] == "and"
+                ? line + wordsOnLine(Array(words[next...]), Array(candidates[next...]), in: tokens)
+                : line
+        }
 
         /// The value of the number, in words or digits, right behind a word, and what it counts.
         func numberBehind(_ position: Int) -> (value: Int, noun: String?)? {
             let next = candidates[position].tokenIndex + 2
             guard next < tokens.count else { return nil }
             func noun(behind index: Int) -> String? {
-                guard index + 2 < tokens.count, tokens[index + 2].isWord, isWordConnector(tokens[index + 1].text) else {
-                    return nil
-                }
+                guard index + 2 < tokens.count, tokens[index + 2].isWord, isWordConnector(tokens[index + 1].text),
+                      !tokens[index + 1].text.contains(where: \.isNewline) else { return nil }
                 return normalizedWord(
                     at: index + 2, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords
                 )
@@ -764,21 +779,21 @@ enum NumberWordNormalizer {
             }
         }
 
-        var parsed = wordParser.parse(words)
+        var parsed = wordParser.parse(line)
         if let number = parsed, number.isOrdinal, number.consumedWords > 1 {
             // "twenty first-class seats": "first" belongs to the word behind the hyphen.
             let lastIndex = candidates[number.consumedWords - 1].tokenIndex
             if lastIndex + 2 < tokens.count, tokens[lastIndex + 1].text == "-", tokens[lastIndex + 2].isWord,
                tokens[lastIndex - 1].text != "-" {
-                words.removeSubrange((number.consumedWords - 1)...)
-                parsed = wordParser.parse(words)
+                line.removeSubrange((number.consumedWords - 1)...)
+                parsed = wordParser.parse(line)
             }
         } else if let number = parsed, languageCode == "en", index > 1,
                   isWordConnector(tokens[index - 1].text),
                   normalizedWord(
                       at: index - 2, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords
                   ) == "between",
-                  let first = EnglishNumberWordParser.parse(normalizedWords: words, joinsAnd: false),
+                  let first = EnglishNumberWordParser.parse(normalizedWords: line, joinsAnd: false),
                   first.consumedWords < number.consumedWords,
                   !endsRange(behind: number, startingWith: first) {
             // "between one hundred and one thousand": the "and" separates two numbers.
@@ -905,7 +920,7 @@ enum NumberWordNormalizer {
         let words = wordCandidates(startingAt: index, in: tokens)
         guard !words.isEmpty else { return nil }
 
-        let wordTexts = words.map(\.text)
+        let wordTexts = wordsOnLine(words.map(\.text), words, in: tokens)
         if isHanLexicalNumberWord(startingAt: index, text: wordTexts[0], in: tokens) {
             return nil
         }
@@ -948,6 +963,16 @@ enum NumberWordNormalizer {
         }
 
         return words
+    }
+
+    /// The words up to the first line break. A number does not go on behind it, as in "five hundred\nfifty lines".
+    private static func wordsOnLine(_ words: [String], _ candidates: [WordCandidate], in tokens: [Token]) -> [String] {
+        let lineEnd = candidates.dropLast().firstIndex {
+            let separator = tokens[$0.tokenIndex + 1].text
+            // Nearly all are a space, and this runs for every word of the text.
+            return separator != " " && separator.contains(where: \.isNewline)
+        }
+        return lineEnd.map { Array(words[...$0]) } ?? words
     }
 
     private static func tokenize(_ text: String) -> [Token] {
