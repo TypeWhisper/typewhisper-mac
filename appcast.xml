@@ -5,6 +5,15 @@
     <language>en</language>
     <description>Stable, release candidate, and daily updates for TypeWhisper.</description>
     <item>
+      <title>Version 1.9.3-rc1</title>
+      <pubDate>Sat, 02 Jan 2027 08:01:44 +0000</pubDate>
+      <sparkle:version>1971</sparkle:version>
+      <sparkle:shortVersionString>1.9.3-rc1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:channel>release-candidate</sparkle:channel>
+      <enclosure url="https://github.com/TypeWhisper/typewhisper-mac/releases/download/v1.9.3-rc1/TypeWhisper-v1.9.3-rc1.zip" sparkle:edSignature="8c9l906af1BErMaD433laSwNRBgYSMV9R3nbDv5w6Obx2LfWee7SDNX+OpPOB+c0lW6CV6VCSHDjHBWToBcKCA==" length="27950097" type="application/octet-stream" />
+    </item>
+    <item>
       <title>Version 1.9.1-daily.20270102</title>
       <pubDate>Sat, 02 Jan 2027 05:21:42 +0000</pubDate>
       <sparkle:version>1970</sparkle:version>
@@ -20,15 +29,6 @@
       <sparkle:shortVersionString>1.9.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
       <enclosure url="https://github.com/TypeWhisper/typewhisper-mac/releases/download/v1.9.2/TypeWhisper-v1.9.2.zip" sparkle:edSignature="BEjJLEx2otE+N5o6PCXZuKY0HKZSLBexp53IXFOSsjsEUnOYK/t4V5j1DeZF+8ndsdi9D5JHlKYBj//RwCcoDA==" length="27545013" type="application/octet-stream" />
-    </item>
-    <item>
-      <title>Version 1.9.1-rc2</title>
-      <pubDate>Mon, 28 Dec 2026 17:56:32 +0000</pubDate>
-      <sparkle:version>1925</sparkle:version>
-      <sparkle:shortVersionString>1.9.1-rc2</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <sparkle:channel>release-candidate</sparkle:channel>
-      <enclosure url="https://github.com/TypeWhisper/typewhisper-mac/releases/download/v1.9.1-rc2/TypeWhisper-v1.9.1-rc2.zip" sparkle:edSignature="T2ZV+iajlYME7Cro3/Nzyv+K6SI5nci+i32f3dvMVAtPCmnB9iZ9yrqlDq6UIb7VkEMulid8mUiY6MrEiZXmDg==" length="27486150" type="application/octet-stream" />
     </item>
   </channel>
 </rss>
