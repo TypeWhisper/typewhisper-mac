@@ -2010,6 +2010,61 @@ final class CloudFolderSyncTests: XCTestCase {
     }
 
     @MainActor
+    func testChosenFolderIsCheckedRegularlyUntilItIsRemoved() async throws {
+        let suiteName = "PremiumSyncFolderPoll-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "PremiumSyncFolderPoll")
+        defer { TestSupport.remove(folder) }
+        defaults.set(
+            try folder.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil),
+            forKey: "cloudFolderSync.folderBookmark"
+        )
+        let store = InMemoryUserDataSyncStore(dictionaryEntries: [
+            Self.dictionaryEntry(original: "Launch", updatedAt: Self.date(10)),
+        ])
+        let controller = try Self.makeAutomaticSyncController(
+            suiteName: suiteName, defaults: defaults, folder: folder, store: store, mode: .off,
+            automaticPollInterval: .milliseconds(50)
+        )
+        defer { controller.deactivate() }
+        await controller.setMode(.cloudFolder)
+        XCTAssertEqual(store.snapshotCount, 1)
+
+        // An unchanged folder is only listed.
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(store.snapshotCount, 1)
+
+        // Nothing but the regular check can find what another device wrote.
+        var remoteState = CloudFolderSyncState(deviceId: "phone-remote")
+        func addOnOtherDevice(_ original: String, at seconds: TimeInterval) async throws {
+            _ = try await CloudFolderSyncEngine.sync(
+                folderURL: folder,
+                store: InMemoryUserDataSyncStore(dictionaryEntries: [
+                    Self.dictionaryEntry(original: original, updatedAt: Self.date(seconds)),
+                ]),
+                state: &remoteState,
+                entitlements: PaidEntitlements(canUseCloudFolderSync: true),
+                now: Self.date(200 + seconds)
+            )
+        }
+        try await addOnOtherDevice("Remote", at: 20)
+        for _ in 0..<100 where store.dictionaryEntries.count < 2 || controller.isSyncing {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertEqual(store.dictionaryEntries.map(\.original).sorted(), ["Launch", "Remote"])
+        XCTAssertNil(controller.errorMessage)
+
+        controller.clearFolder()
+        let snapshotCount = store.snapshotCount
+        try await addOnOtherDevice("Later", at: 30)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(controller.mode, .off)
+        XCTAssertEqual(store.snapshotCount, snapshotCount)
+        XCTAssertFalse(store.dictionaryEntries.contains { $0.original == "Later" })
+    }
+
+    @MainActor
     func testIdlePollRetriesPackageAfterTransientReadFailure() async throws {
         let suiteName = "PremiumSyncTransientRead-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
@@ -12684,7 +12739,8 @@ final class CloudFolderSyncTests: XCTestCase {
         mode: PremiumSyncMode = .automaticICloud,
         bridge: RecordingPremiumICloudBridge? = nil,
         historyService: HistoryService? = nil,
-        historySyncPreferences: HistorySyncPreferences? = nil
+        historySyncPreferences: HistorySyncPreferences? = nil,
+        automaticPollInterval: Duration = .seconds(30)
     ) throws -> CloudFolderSyncController {
         let privateKey = P256.Signing.PrivateKey()
         defaults.set(
@@ -12706,7 +12762,8 @@ final class CloudFolderSyncTests: XCTestCase {
             historySyncPreferences: historySyncPreferences,
             defaults: defaults,
             automaticICloudBridge: bridge ?? RecordingPremiumICloudBridge(localFolderURL: folder),
-            automaticICloudAvailable: true
+            automaticICloudAvailable: true,
+            automaticPollInterval: automaticPollInterval
         )
     }
 
