@@ -729,22 +729,24 @@ enum NumberWordNormalizer {
             normalizedWord(at: $0.tokenIndex, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords)
         }
 
-        /// The value of the number, in words or digits, right behind a word, and what it counts.
-        func numberBehind(_ position: Int) -> (value: Int, noun: String?)? {
+        /// The value of the number, in words or digits, right behind a word, and its last token.
+        func numberBehind(_ position: Int) -> (value: Int, endToken: Int)? {
             let next = candidates[position].tokenIndex + 2
             guard next < tokens.count else { return nil }
-            func noun(behind index: Int) -> String? {
-                guard index + 2 < tokens.count, tokens[index + 2].isWord, isWordConnector(tokens[index + 1].text) else {
-                    return nil
-                }
-                return normalizedWord(
-                    at: index + 2, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords
-                )
-            }
-            if tokens[next].isDigit { return Int(tokens[next].text).map { ($0, noun(behind: next)) } }
+            if tokens[next].isDigit { return Int(tokens[next].text).map { ($0, next) } }
             guard let parsed = wordParser.parse(Array(words.dropFirst(position + 1).prefix(maximumRangeEndWords))),
                   let value = parsed.magnitude else { return nil }
-            return (value, noun(behind: candidates[position + parsed.consumedWords].tokenIndex))
+            return (value, candidates[position + parsed.consumedWords].tokenIndex)
+        }
+
+        func areWords(_ expected: ArraySlice<String>, behindToken token: Int) -> Bool {
+            expected.enumerated().allSatisfy { offset, word in
+                let index = token + 2 * (offset + 1)
+                return index < tokens.count && tokens[index].isWord && isWordConnector(tokens[index - 1].text)
+                    && normalizedWord(
+                        at: index, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords
+                    ) == word
+            }
         }
 
         /// Whether the "and" of "between … and …" is still to come behind `number`, as in "between one hundred and
@@ -754,13 +756,18 @@ enum NumberWordNormalizer {
             guard let firstValue = first.magnitude, let numberValue = number.magnitude else { return false }
             // "fifty" cannot end a range that starts with "one hundred", so any number behind a later "and" does. "One
             // thousand" can, and "between one hundred and one thousand people came and two left" has no other end.
-            // A smaller number ends the range if it counts the same: "between one hundred and fifty thousand dollars and
-            // twenty thousand dollars".
+            // A smaller number ends the range if it counts the same: "between one hundred and fifty thousand dollars a
+            // year and twenty thousand dollars". "One thousand people applied and twenty people were accepted" goes on
+            // with a new clause.
             let canEndRange = numberBehind(first.consumedWords).map { $0.value > firstValue } == true
-            let noun = number.consumedWords < words.count ? words[number.consumedWords] : nil
+            // "dollars" in "dollars a year", "square feet"
+            let unit = words.dropFirst(number.consumedWords).prefix {
+                !["and", "a", "an", "per", "each", "every"].contains($0)
+            }
             return words.indices.dropFirst(number.consumedWords).contains { index in
                 guard words[index] == "and", let last = numberBehind(index) else { return false }
-                return !canEndRange || last.value > numberValue || noun != nil && last.noun == noun
+                return !canEndRange || last.value > numberValue
+                    || !unit.isEmpty && areWords(unit, behindToken: last.endToken)
             }
         }
 
