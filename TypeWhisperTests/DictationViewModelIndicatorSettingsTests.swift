@@ -1018,6 +1018,80 @@ final class DockIconVisibilityTests: XCTestCase {
     }
 }
 
+@MainActor
+final class ForegroundHandoffTests: XCTestCase {
+    func testHandoffIsOnlyNeededWhileActiveAsBackgroundApp() {
+        XCTAssertTrue(ForegroundHandoff.isNeeded(isActive: true, activationPolicy: .accessory))
+        XCTAssertFalse(ForegroundHandoff.isNeeded(isActive: true, activationPolicy: .regular))
+        XCTAssertFalse(ForegroundHandoff.isNeeded(isActive: false, activationPolicy: .accessory))
+    }
+
+    func testCompletesImmediatelyWithoutHandoff() {
+        let handoff = ForegroundHandoff(notificationCenter: NotificationCenter())
+        var completed = false
+
+        handoff.perform(ifNeeded: false, handOver: { XCTFail("No handoff expected"); return true }) {
+            completed = true
+        }
+
+        XCTAssertTrue(completed)
+    }
+
+    func testWaitsUntilAppResignsActiveAndKeepsRequestOrder() {
+        let center = NotificationCenter()
+        let handoff = ForegroundHandoff(notificationCenter: center, timeout: 60)
+        var opened: [String] = []
+
+        handoff.perform(ifNeeded: true, handOver: { true }) { opened.append("settings") }
+        handoff.perform(ifNeeded: false, handOver: { true }) { opened.append("history") }
+        XCTAssertEqual(opened, [])
+
+        center.post(name: NSApplication.didResignActiveNotification, object: nil)
+        center.post(name: NSApplication.didResignActiveNotification, object: nil)
+
+        XCTAssertEqual(opened, ["settings", "history"])
+    }
+
+    func testTimeoutOfFinishedHandoffDoesNotEndTheNextOne() async throws {
+        let center = NotificationCenter()
+        let handoff = ForegroundHandoff(notificationCenter: center, timeout: 1)
+        var opened: [String] = []
+
+        handoff.perform(ifNeeded: true, handOver: {
+            center.post(name: NSApplication.didResignActiveNotification, object: nil)
+            return true
+        }) { opened.append("settings") }
+        XCTAssertEqual(opened, ["settings"])
+
+        // A leftover timeout would fire about 300 ms into the second handoff.
+        try await Task.sleep(for: .milliseconds(700))
+        let start = ContinuousClock.now
+        let completed = expectation(description: "second handoff reaches its own timeout")
+        handoff.perform(ifNeeded: true, handOver: { true }) { completed.fulfill() }
+        await fulfillment(of: [completed], timeout: 10)
+
+        XCTAssertGreaterThanOrEqual(ContinuousClock.now - start, .seconds(1))
+    }
+
+    func testCompletesImmediatelyWhenNoAppCanTakeOver() {
+        let handoff = ForegroundHandoff(notificationCenter: NotificationCenter(), timeout: 60)
+        var completed = false
+
+        handoff.perform(ifNeeded: true, handOver: { false }) { completed = true }
+
+        XCTAssertTrue(completed)
+    }
+
+    func testCompletesAfterTimeoutWhenAppStaysActive() async {
+        let handoff = ForegroundHandoff(notificationCenter: NotificationCenter(), timeout: 0.01)
+        let completed = expectation(description: "completed")
+
+        handoff.perform(ifNeeded: true, handOver: { true }) { completed.fulfill() }
+
+        await fulfillment(of: [completed], timeout: 10)
+    }
+}
+
 final class ManagedAppReopenSuppressionTests: XCTestCase {
     func testBackgroundInteractionSuppressesExactlyOneImmediateReopen() {
         let suppression = ManagedAppReopenSuppression(duration: 1.5)
