@@ -1,4 +1,5 @@
 import Combine
+import CoreGraphics
 import SwiftUI
 import TypeWhisperModuleKit
 
@@ -197,6 +198,7 @@ struct HotkeySettingsView: View {
 struct MicrophoneKeyPicker: View {
     @ObservedObject private var dictation = DictationViewModel.shared
     @ObservedObject private var hotkeys = ServiceContainer.shared.hotkeyService
+    @ObservedObject private var siriPanel = SiriPanelMonitor.shared
     /// During setup the mode cards already choose how recording works.
     var setupMode: HotkeySlotType? = nil
 
@@ -206,47 +208,84 @@ struct MicrophoneKeyPicker: View {
         let needsPermission = dictation.needsAccessibilityPermission
         let canAssign = !needsPermission && conflict == nil
 
-        VStack(alignment: .leading, spacing: 4) {
-            Group {
-                if let setupMode {
-                    Toggle(String(localized: "Use the microphone key"), isOn: Binding(
-                        get: { hotkeys.microphoneKeySlot != nil },
-                        set: { dictation.setMicrophoneKeySlot($0 ? setupMode : nil) }
-                    ))
-                    .onChange(of: setupMode) { previous, next in
-                        if hotkeys.microphoneKeySlot == previous {
-                            dictation.setMicrophoneKeySlot(next)
+        VStack(alignment: .leading, spacing: SettingsLayoutMetrics.sectionSpacing) {
+            VStack(alignment: .leading, spacing: 4) {
+                Group {
+                    if let setupMode {
+                        Toggle(String(localized: "Use the microphone key"), isOn: Binding(
+                            get: { hotkeys.microphoneKeySlot != nil },
+                            set: { dictation.setMicrophoneKeySlot($0 ? setupMode : nil) }
+                        ))
+                        .onChange(of: setupMode) { previous, next in
+                            if hotkeys.microphoneKeySlot == previous {
+                                dictation.setMicrophoneKeySlot(next)
+                            }
                         }
+                    } else {
+                        Picker(String(localized: "Microphone key"), selection: Binding(
+                            get: { hotkeys.microphoneKeySlot },
+                            set: { dictation.setMicrophoneKeySlot($0) }
+                        )) {
+                            Text(String(localized: "Off")).tag(nil as HotkeySlotType?)
+                            Group {
+                                Text(String(localized: "Hybrid")).tag(HotkeySlotType.hybrid as HotkeySlotType?)
+                                Text(String(localized: "Push-to-Talk")).tag(HotkeySlotType.pushToTalk as HotkeySlotType?)
+                                Text(String(localized: "Toggle")).tag(HotkeySlotType.toggle as HotkeySlotType?)
+                            }
+                            .disabled(!canAssign)
+                        }
+                        .pickerStyle(.menu)
                     }
+                }
+                .disabled(hotkeys.currentMode != nil || (selection == nil && !canAssign))
+
+                if needsPermission {
+                    Text(String(localized: "The microphone key requires Accessibility access."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button(String(localized: "Grant Access")) { dictation.requestAccessibilityPermission() }
+                        .buttonStyle(.link)
                 } else {
-                    Picker(String(localized: "Microphone key"), selection: Binding(
-                        get: { hotkeys.microphoneKeySlot },
-                        set: { dictation.setMicrophoneKeySlot($0) }
-                    )) {
-                        Text(String(localized: "Off")).tag(nil as HotkeySlotType?)
-                        Group {
-                            Text(String(localized: "Hybrid")).tag(HotkeySlotType.hybrid as HotkeySlotType?)
-                            Text(String(localized: "Push-to-Talk")).tag(HotkeySlotType.pushToTalk as HotkeySlotType?)
-                            Text(String(localized: "Toggle")).tag(HotkeySlotType.toggle as HotkeySlotType?)
-                        }
-                        .disabled(!canAssign)
-                    }
-                    .pickerStyle(.menu)
+                    Text(hint(for: conflict))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .disabled(hotkeys.currentMode != nil || (selection == nil && !canAssign))
 
-            if needsPermission {
-                Text(String(localized: "The microphone key requires Accessibility access."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Button(String(localized: "Grant Access")) { dictation.requestAccessibilityPermission() }
-                    .buttonStyle(.link)
-            } else {
-                Text(hint(for: conflict))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            if selection == .toggle && !needsPermission {
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle(String(localized: "Hold for Siri (experimental)"), isOn: $hotkeys.microphoneKeyHoldForSiri)
+                        .disabled(hotkeys.currentMode != nil || conflict != nil)
+                    if hotkeys.microphoneKeyHoldForSiri {
+                        Text(String(localized: "Tap and release to start or stop TypeWhisper. Hold for half a second when idle to open Siri. Dismiss Siri using its normal controls or click outside before dictating again. If TypeWhisper cannot confirm Siri has closed, the microphone key is ignored. Siri must be on and its icon visible in the menu bar."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if hotkeys.siriKeyboardInputNeedsAttention {
+                            Text(String(localized: "If the microphone key does not respond, allow Input Monitoring for TypeWhisper in System Settings and restart TypeWhisper."))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if !hotkeys.siriInputMonitoringGranted {
+                                Button(String(localized: "Input Monitoring")) {
+                                    if !CGRequestListenEventAccess(),
+                                       let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {
+                                        NSWorkspace.shared.open(url)
+                                    }
+                                    hotkeys.updateSiriKeyboardAccessHint()
+                                }
+                                .buttonStyle(.link)
+                            }
+                        }
+                        if siriPanel.lastSnapshot == .unavailable {
+                            Label(String(localized: "Siri status is unavailable. Check Accessibility access or turn off Hold for Siri to use the microphone key for TypeWhisper only."), systemImage: "exclamationmark.triangle")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

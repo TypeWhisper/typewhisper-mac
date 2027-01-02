@@ -1104,6 +1104,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             queue: .main
         ) { _ in
             Task { @MainActor in
+#if !APPSTORE
+                ServiceContainer.shared.hotkeyService.invalidateMicrophoneSiriGestureForSessionChange()
+#endif
                 ServiceContainer.shared.audioRecordingService.suspendMicrophonePreroll(reason: .sleep)
             }
         }
@@ -1114,6 +1117,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 queue: .main
             ) { _ in
                 Task { @MainActor in
+#if !APPSTORE
+                    ServiceContainer.shared.hotkeyService.invalidateMicrophoneSiriGestureForSessionChange()
+#endif
                     ServiceContainer.shared.audioRecordingService.suspendMicrophonePreroll(reason: .screenLock)
                 }
             },

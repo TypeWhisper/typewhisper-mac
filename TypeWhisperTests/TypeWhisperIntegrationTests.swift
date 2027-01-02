@@ -10171,6 +10171,537 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(Array(events.prefix(3)), ["start_audio", "capture_app", "selected_text"])
     }
 
+    #if !APPSTORE
+    /// Verify the actual view-model eligibility gate, not just a mocked Siri callback.
+    @MainActor
+    func testSiriCanOpenOverFinalFeedbackButNotDuringDictationOrProcessing() throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        let siriKey = UserDefaultsKeys.microphoneKeyHoldForSiri
+        let pausedKey = UserDefaultsKeys.dictationHotkeysPaused
+        let originalSiri = UserDefaults.standard.object(forKey: siriKey)
+        let originalPaused = UserDefaults.standard.object(forKey: pausedKey)
+        var dictationContext: DictationContext?
+        defer {
+            dictationContext = nil
+            Self.restoreUserDefault(originalSiri, forKey: siriKey)
+            Self.restoreUserDefault(originalPaused, forKey: pausedKey)
+            TestSupport.remove(appSupportDirectory)
+        }
+        UserDefaults.standard.set(false, forKey: pausedKey)
+        dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory)
+        let context = try XCTUnwrap(dictationContext)
+        let hotkeys = context.hotkeyService
+        hotkeys.suspendMonitoring()
+        hotkeys.microphoneKeyHoldForSiri = true
+        hotkeys.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        let vm = context.dictationViewModel
+        let otherAudioIdle = OSAllocatedUnfairLock(initialState: true)
+        vm.configureMicrophoneKeySiri(otherAudioIsIdle: { otherAudioIdle.withLock { $0 } }) { _ in
+            XCTFail("No Siri activation expected while checking state.")
+        }
+        let expectations: [(DictationViewModel.State, Bool)] = [
+            (.idle, true),
+            (.recording, false),
+            (.processing, false),
+            (.promptSelection("test"), false),
+            (.promptProcessing("test"), false),
+            (.inserting, false)
+        ]
+        for (state, expected) in expectations {
+            vm.state = state
+            XCTAssertEqual(vm.canAskSiriFromMicrophoneKey, expected,
+                           "An indicator showing a finished result must not own the hotkey; active dictation and processing must.")
+        }
+        vm.beginFinalDictationFeedback()
+        XCTAssertEqual(vm.state, .inserting)
+        XCTAssertTrue(vm.canAskSiriFromMicrophoneKey)
+        otherAudioIdle.withLock { $0 = false }
+        XCTAssertEqual(hotkeys.microphoneSiriReadiness(), .blocked)
+        otherAudioIdle.withLock { $0 = true }
+
+        // Future unrelated workflow and insertion states must not inherit the flag.
+        vm.state = .processing
+        XCTAssertFalse(vm.canAskSiriFromMicrophoneKey)
+        vm.state = .inserting
+        XCTAssertFalse(vm.canAskSiriFromMicrophoneKey)
+        vm.state = .idle
+        XCTAssertTrue(vm.canAskSiriFromMicrophoneKey)
+    }
+    #endif
+
+    #if !APPSTORE
+    private final class SiriActivationProbe: @unchecked Sendable {
+        private let lock = NSLock()
+        private var values: [String] = []
+        func append(_ value: String) { lock.withLock { values.append(value) } }
+        var actions: [String] { lock.withLock { values } }
+    }
+
+    /// Drive the real stop/finalization and output path, fake only hardware IO and AX.
+    @MainActor
+    func testSiriHoldWaitsForRealDictationTailPasteAutoEnterAndFinalFeedback() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        let siriKey = UserDefaultsKeys.microphoneKeyHoldForSiri
+        let pausedKey = UserDefaultsKeys.dictationHotkeysPaused
+        let liveFieldKey = UserDefaultsKeys.liveFieldTranscriptEnabled
+        let savedDefaults = [siriKey, pausedKey, liveFieldKey, UserDefaultsKeys.preserveClipboard].map {
+            ($0, UserDefaults.standard.object(forKey: $0))
+        }
+        var dictationContext: DictationContext?
+        defer {
+            MockTranscriptionPlugin.reset()
+            dictationContext = nil
+            for (key, value) in savedDefaults { Self.restoreUserDefault(value, forKey: key) }
+            TestSupport.remove(appSupportDirectory)
+        }
+        UserDefaults.standard.set(false, forKey: pausedKey)
+        UserDefaults.standard.set(false, forKey: liveFieldKey)
+        MockTranscriptionPlugin.reset()
+        MockTranscriptionPlugin.setResponseText("Ready to send press enter.")
+        dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory)
+        let context = try XCTUnwrap(dictationContext)
+        let vm = context.dictationViewModel
+        let hotkeys = context.hotkeyService
+        hotkeys.suspendMonitoring()
+        hotkeys.microphoneKeyHoldForSiri = true
+        hotkeys.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        vm.preserveClipboard = false
+        _ = context.workflowService.addWorkflow(
+            name: "Spoken Submit", template: .dictation, trigger: .app("com.apple.Notes"),
+            output: WorkflowOutput(autoEnterMode: .spokenCommand)
+        )
+
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let probe = SiriActivationProbe()
+        context.textInsertionService.pasteboardProvider = { pasteboard }
+        context.textInsertionService.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
+        context.textInsertionService.accessibilityGrantedOverride = true
+        context.textInsertionService.selectedTextOverride = { nil }
+        context.textInsertionService.focusedTextElementOverride = { nil }
+        context.textInsertionService.pasteVerificationAttempts = 0
+        context.textInsertionService.pasteSimulatorOverride = { probe.append("paste") }
+        context.textInsertionService.returnSimulatorOverride = { probe.append("enter") }
+        let stopGate = RecorderStartGate()
+        context.audioRecordingService.hasMicrophonePermissionOverride = true
+        context.audioRecordingService.inputAvailabilityOverride = { _ in true }
+        context.audioRecordingService.startRecordingOverride = { probe.append("capture") }
+        context.audioRecordingService.stopRecordingOverride = { _ in
+            _ = await stopGate.enter()
+            await stopGate.waitForRelease()
+            return Array(repeating: 0.25, count: Int(AudioRecordingService.targetSampleRate))
+        }
+        let siri = expectation(description: "Siri permission while visible feedback remains (spy only)")
+        let delayedAXEligibility = OSAllocatedUnfairLock<(@MainActor @Sendable () -> Bool)?>(initialState: nil)
+        vm.configureMicrophoneKeySiri(otherAudioIsIdle: { true }) { allowed in
+            XCTAssertTrue(allowed(), "AX lookup can be issued only after output while the key remains held.")
+            delayedAXEligibility.withLock { $0 = allowed }
+            probe.append("siri")
+            XCTAssertEqual(vm.state, .inserting)
+            XCTAssertTrue(vm.canAskSiriFromMicrophoneKey)
+            XCTAssertFalse(context.audioRecordingService.isRecording)
+            siri.fulfill()
+        }
+        defer { hotkeys.onMicrophoneKeySiriHold = nil }
+
+        let sessionID = vm.apiStartRecording()
+        await vm.testingWaitForRecordingStart()
+        XCTAssertEqual(vm.state, .recording)
+        XCTAssertFalse(vm.canAskSiriFromMicrophoneKey)
+        _ = vm.apiStopRecording()
+        await stopGate.waitForFirstEntry()
+        XCTAssertEqual(vm.state, .processing)
+        XCTAssertTrue(context.audioRecordingService.isRecording)
+        XCTAssertFalse(vm.canAskSiriFromMicrophoneKey)
+
+        let cgDown = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 0xB0, keyDown: true))
+        cgDown.flags = []
+        cgDown.timestamp = HotkeyService.requestTimestamp() - 600_000_000
+        XCTAssertTrue(hotkeys.processEventForTesting(try XCTUnwrap(NSEvent(cgEvent: cgDown)), source: .eventTap))
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(probe.actions, ["capture"], "No Siri or output while real release-tail capture is draining.")
+        await stopGate.release()
+        await fulfillment(of: [siri], timeout: 4.0)
+        XCTAssertEqual(probe.actions, ["capture", "paste", "enter", "siri"])
+        XCTAssertEqual(pasteboard.string(forType: .string), "Ready to send")
+        XCTAssertEqual(vm.apiDictationSession(id: sessionID)?.status, .completed)
+        let recheckBeforeAXPress = try XCTUnwrap(delayedAXEligibility.withLock { $0 })
+        XCTAssertTrue(recheckBeforeAXPress())
+        let up = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [])
+        // Model the AX lookup finishing after the raw tap sees release, but before
+        // main-actor key-up processing. No delayed AXPress may take focus now.
+        hotkeys.observePendingMicrophoneEventForTesting(up)
+        XCTAssertFalse(recheckBeforeAXPress())
+        _ = hotkeys.processEventForTesting(up, source: .eventTap)
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        XCTAssertFalse(recheckBeforeAXPress())
+        XCTAssertNil(hotkeys.currentMode)
+        XCTAssertEqual(probe.actions, ["capture", "paste", "enter", "siri"])
+    }
+
+    /// The slow recognizer is synthetic; the view model, output queue, clipboard
+    /// ownership, delayed paste verification, and Siri eligibility are real.
+    @MainActor
+    func testSiriDuringLongRecognitionWaitsForEveryCharacterAndSubmission() async throws {
+        // Include a sustained wait comparable to the local CPU ONNX runtime for
+        // a long dictation, not just a brief pause at the 500ms Siri threshold.
+        for (seconds, recognitionDelay, releaseEarly, autoEnter) in [
+            (30, 3.4, false, true), (120, 1.0, true, true), (120, 9.3, false, false),
+        ] {
+            let directory = try TestSupport.makeTemporaryDirectory()
+            let defaults = [
+                UserDefaultsKeys.microphoneKeyHoldForSiri, UserDefaultsKeys.dictationHotkeysPaused,
+                UserDefaultsKeys.liveFieldTranscriptEnabled, UserDefaultsKeys.preserveClipboard,
+            ].map { ($0, UserDefaults.standard.object(forKey: $0)) }
+            var owner: DictationContext?
+            defer {
+                owner = nil
+                MockTranscriptionPlugin.reset()
+                for (key, value) in defaults { Self.restoreUserDefault(value, forKey: key) }
+                TestSupport.remove(directory)
+            }
+            UserDefaults.standard.set(false, forKey: UserDefaultsKeys.dictationHotkeysPaused)
+            UserDefaults.standard.set(false, forKey: UserDefaultsKeys.liveFieldTranscriptEnabled)
+            let paragraphs = (1...(seconds / 5)).map { index in
+                "Раздел \(index). Небольшой исследовательский проект сравнивает порядок событий, сохраняет результат и проверяет каждую часть текста."
+            }
+            let expected = paragraphs.joined(separator: " ")
+            MockTranscriptionPlugin.reset()
+            MockTranscriptionPlugin.setResponseText(expected)
+            MockTranscriptionPlugin.setHang(seconds: recognitionDelay)
+            owner = Self.makeDictationContext(appSupportDirectory: directory)
+            let context = try XCTUnwrap(owner)
+            let vm = context.dictationViewModel
+            let hotkeys = context.hotkeyService
+            hotkeys.suspendMonitoring()
+            hotkeys.setHotkeyForTesting(.microphoneKey, for: .toggle)
+            hotkeys.microphoneKeyHoldForSiri = true
+            vm.preserveClipboard = false
+            if autoEnter {
+                _ = context.workflowService.addWorkflow(
+                    name: "Submit Long Text", template: .dictation, trigger: .app("com.apple.Notes"),
+                    output: WorkflowOutput(autoEnterMode: .always)
+                )
+            }
+
+            let pasteboard = NSPasteboard.withUniqueName()
+            defer { pasteboard.releaseGlobally() }
+            let probe = SiriActivationProbe()
+            let element = AXUIElementCreateSystemWide()
+            var targetText = ""
+            let insertion = context.textInsertionService
+            insertion.pasteboardProvider = { pasteboard }
+            insertion.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
+            insertion.accessibilityGrantedOverride = true
+            insertion.selectedTextOverride = { nil }
+            insertion.focusedTextElementOverride = { element }
+            insertion.focusedTextStateOverride = { _ in
+                (value: targetText, selectedText: nil, selectedRange: NSRange(location: targetText.utf16.count, length: 0))
+            }
+            insertion.pasteSimulatorOverride = {
+                probe.append("paste")
+                targetText = pasteboard.string(forType: .string) ?? ""
+            }
+            insertion.returnSimulatorOverride = {
+                XCTAssertEqual(targetText, expected)
+                probe.append("enter")
+            }
+            context.audioRecordingService.hasMicrophonePermissionOverride = true
+            context.audioRecordingService.inputAvailabilityOverride = { _ in true }
+            context.audioRecordingService.startRecordingOverride = { probe.append("capture") }
+            context.audioRecordingService.stopRecordingOverride = { _ in
+                Array(repeating: 0.25, count: seconds * Int(AudioRecordingService.targetSampleRate))
+            }
+            let activated = expectation(description: "Siri after all text (\(seconds)s)")
+            activated.isInverted = releaseEarly
+            vm.configureMicrophoneKeySiri(otherAudioIsIdle: { true }) { allowed in
+                XCTAssertTrue(allowed())
+                XCTAssertEqual(targetText, expected)
+                XCTAssertFalse(insertion.hasUnsettledPaste)
+                probe.append("siri")
+                activated.fulfill()
+            }
+            defer { hotkeys.onMicrophoneKeySiriHold = nil }
+
+            let sessionID = vm.apiStartRecording()
+            await vm.testingWaitForRecordingStart()
+            _ = vm.apiStopRecording()
+            for _ in 0..<300 {
+                if MockTranscriptionPlugin.transcribeCallCount > 0 { break }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            XCTAssertGreaterThan(MockTranscriptionPlugin.transcribeCallCount, 0)
+            XCTAssertEqual(vm.state, .processing)
+            XCTAssertEqual(hotkeys.microphoneSiriReadiness(), .waitingForOutput)
+            let down = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 0xB0, keyDown: true))
+            down.timestamp = HotkeyService.requestTimestamp() - 600_000_000
+            down.flags = []
+            let up = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [])
+            XCTAssertTrue(hotkeys.processEventForTesting(try XCTUnwrap(NSEvent(cgEvent: down)), source: .eventTap))
+            try await Task.sleep(for: .milliseconds(80))
+            XCTAssertEqual(probe.actions, ["capture"], "Siri must not take focus while recognition is waiting.")
+            if releaseEarly { _ = hotkeys.processEventForTesting(up, source: .eventTap) }
+            for _ in 0..<600 {
+                guard let status = vm.apiDictationSession(id: sessionID)?.status, status == .completed || status == .failed else {
+                    try await Task.sleep(for: .milliseconds(25))
+                    continue
+                }
+                break
+            }
+            XCTAssertEqual(vm.apiDictationSession(id: sessionID)?.status, .completed)
+            XCTAssertEqual(targetText, expected)
+            XCTAssertEqual(pasteboard.string(forType: .string), expected)
+            await fulfillment(of: [activated], timeout: releaseEarly ? 0.2 : 3.0)
+            if !releaseEarly { _ = hotkeys.processEventForTesting(up, source: .eventTap) }
+            XCTAssertEqual(probe.actions,
+                           ["capture", "paste"] + (autoEnter ? ["enter"] : []) + (releaseEarly ? [] : ["siri"]))
+        }
+    }
+
+    /// The normal 300ms generic paste settle window is shorter than the
+    /// existing readable-field verification. Siri must not take focus during
+    /// a delayed yet still-verifiable paste.
+    @MainActor
+    func testSiriWaitsForDeferredReadablePastePastTheGenericSettleWindow() async throws {
+        try await checkSiriDuringDelayedPaste(.delivered)
+    }
+
+    @MainActor
+    func testReleasedHoldCannotOpenSiriAfterTheLateReadablePaste() async throws {
+        try await checkSiriDuringDelayedPaste(.released)
+    }
+
+    @MainActor
+    func testFailedReadablePasteDoesNotResurrectOldHoldButFreshHoldCanOpenSiri() async throws {
+        try await checkSiriDuringDelayedPaste(.missedField)
+    }
+
+    @MainActor
+    func testUnverifiableTerminalPasteIsNotAPermanentSiriBlock() async throws {
+        try await checkSiriDuringDelayedPaste(.unreadableTerminal)
+    }
+
+    private enum DelayedPasteOutcome {
+        case delivered, released, missedField, unreadableTerminal
+    }
+
+    @MainActor
+    private func checkSiriDuringDelayedPaste(_ outcome: DelayedPasteOutcome) async throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        let defaults = [
+            UserDefaultsKeys.microphoneKeyHoldForSiri, UserDefaultsKeys.dictationHotkeysPaused,
+            UserDefaultsKeys.liveFieldTranscriptEnabled, UserDefaultsKeys.preserveClipboard,
+        ].map { ($0, UserDefaults.standard.object(forKey: $0)) }
+        var owner: DictationContext?
+        defer {
+            owner = nil
+            MockTranscriptionPlugin.reset()
+            for (key, value) in defaults { Self.restoreUserDefault(value, forKey: key) }
+            TestSupport.remove(directory)
+        }
+        UserDefaults.standard.set(false, forKey: UserDefaultsKeys.dictationHotkeysPaused)
+        UserDefaults.standard.set(false, forKey: UserDefaultsKeys.liveFieldTranscriptEnabled)
+        let expected = (1...18).map { "Контрольный фрагмент \($0). Очередь должна сохранять весь результат, даже когда принимающее приложение занято." }.joined(separator: " ")
+        MockTranscriptionPlugin.reset()
+        MockTranscriptionPlugin.setResponseText(expected)
+        MockTranscriptionPlugin.setHang(seconds: 1)
+        owner = Self.makeDictationContext(appSupportDirectory: directory)
+        let context = try XCTUnwrap(owner)
+        let vm = context.dictationViewModel
+        let hotkeys = context.hotkeyService
+        hotkeys.suspendMonitoring()
+        hotkeys.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        hotkeys.microphoneKeyHoldForSiri = true
+        vm.preserveClipboard = false
+
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let probe = SiriActivationProbe()
+        let insertion = context.textInsertionService
+        let element = AXUIElementCreateApplication(1)
+        let parent = AXUIElementCreateApplication(2)
+        var targetText = ""
+        var lostFocus = false
+        var allowsFreshGesture = false
+        let posted = expectation(description: "Paste was posted")
+        let delayedRead = expectation(description: "Target consumes delayed paste")
+        insertion.pasteboardProvider = { pasteboard }
+        insertion.captureActiveAppOverride = {
+            outcome == .unreadableTerminal ? ("Terminal", "com.apple.Terminal", nil) : ("Notes", "com.apple.Notes", nil)
+        }
+        insertion.accessibilityGrantedOverride = true
+        insertion.selectedTextOverride = { nil }
+        insertion.focusedTextElementOverride = { outcome == .unreadableTerminal ? nil : element }
+        insertion.accessibilityRoleOverride = { $0 == element ? "AXTextArea" : "AXWindow" }
+        insertion.accessibilityParentOverride = { $0 == element ? parent : nil }
+        insertion.accessibilityValueSettableOverride = { _ in true }
+        insertion.selectedTextSettableOverride = { _ in true }
+        insertion.focusedTextStateOverride = { _ in
+            (value: targetText, selectedText: nil, selectedRange: NSRange(location: targetText.utf16.count, length: 0))
+        }
+        insertion.pendingPasteSettleWindow = .milliseconds(300)
+        insertion.pasteVerificationAttempts = 20
+        insertion.pasteVerificationPollingDelay = .milliseconds(50)
+        insertion.pasteSimulatorOverride = {
+            probe.append("paste")
+            posted.fulfill()
+            DispatchQueue.main.asyncAfter(deadline: .now() + (outcome == .unreadableTerminal ? 0.1 : 0.4)) {
+                if !lostFocus, outcome != .missedField { targetText = pasteboard.string(forType: .string) ?? "" }
+                probe.append("target-read")
+                delayedRead.fulfill()
+            }
+        }
+        insertion.returnSimulatorOverride = { XCTFail("No Return requested.") }
+        context.audioRecordingService.hasMicrophonePermissionOverride = true
+        context.audioRecordingService.inputAvailabilityOverride = { _ in true }
+        context.audioRecordingService.startRecordingOverride = {}
+        context.audioRecordingService.stopRecordingOverride = { _ in
+            Array(repeating: 0.25, count: 60 * Int(AudioRecordingService.targetSampleRate))
+        }
+        let activated = expectation(description: "Siri after outstanding paste or fresh hold")
+        activated.isInverted = outcome == .released
+        vm.configureMicrophoneKeySiri(otherAudioIsIdle: { true }) { allowed in
+            XCTAssertTrue(allowed())
+            if outcome == .missedField {
+                XCTAssertTrue(allowsFreshGesture, "The old held request must not open Siri on negative verification.")
+                XCTAssertEqual(pasteboard.string(forType: .string), expected, "The missed transcript stays recoverable.")
+            } else {
+                XCTAssertEqual(targetText, expected)
+            }
+            lostFocus = true
+            probe.append("siri")
+            activated.fulfill()
+        }
+        defer { hotkeys.onMicrophoneKeySiriHold = nil }
+
+        let sessionID = vm.apiStartRecording()
+        await vm.testingWaitForRecordingStart()
+        _ = vm.apiStopRecording()
+        for _ in 0..<300 {
+            if MockTranscriptionPlugin.transcribeCallCount > 0 { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertGreaterThan(MockTranscriptionPlugin.transcribeCallCount, 0)
+        let down = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 0xB0, keyDown: true))
+        down.timestamp = HotkeyService.requestTimestamp() - 600_000_000
+        down.flags = []
+        XCTAssertTrue(hotkeys.processEventForTesting(try XCTUnwrap(NSEvent(cgEvent: down)), source: .eventTap))
+        await fulfillment(of: [posted], timeout: 4)
+        let up = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [])
+        if outcome == .released {
+            try await Task.sleep(for: .milliseconds(330))
+            _ = hotkeys.processEventForTesting(up, source: .eventTap)
+        }
+        await fulfillment(of: [delayedRead], timeout: 4)
+        if outcome == .missedField {
+            let verification = try XCTUnwrap(insertion.lastDeferredPasteVerification)
+            let result = await verification.value
+            XCTAssertEqual(result, .unverified(.focusedTextUnchanged))
+            // The verification is finished and the undelivered transcript is
+            // recoverable, but the original held request must remain dead.
+            try await Task.sleep(for: .milliseconds(100))
+            XCTAssertEqual(probe.actions, ["paste", "target-read"])
+            XCTAssertEqual(targetText, "")
+            XCTAssertEqual(pasteboard.string(forType: .string), expected)
+            _ = hotkeys.processEventForTesting(up, source: .eventTap)
+            allowsFreshGesture = true
+            XCTAssertEqual(hotkeys.microphoneSiriReadiness(), .ready)
+            let fresh = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 0xB0, keyDown: true))
+            fresh.timestamp = HotkeyService.requestTimestamp()
+            fresh.flags = []
+            XCTAssertTrue(hotkeys.processEventForTesting(try XCTUnwrap(NSEvent(cgEvent: fresh)), source: .eventTap))
+        }
+        await fulfillment(of: [activated], timeout: outcome == .released ? 0.3 : 4)
+        if outcome != .released {
+            let finalUp = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [])
+            _ = hotkeys.processEventForTesting(finalUp, source: .eventTap)
+        }
+        await Self.waitForDictationSessionToFinish(vm, id: sessionID)
+        XCTAssertEqual(pasteboard.string(forType: .string), expected)
+        XCTAssertEqual(vm.apiDictationSession(id: sessionID)?.transcription?.text, expected)
+        XCTAssertEqual(targetText, outcome == .missedField ? "" : expected)
+        XCTAssertEqual(probe.actions, outcome == .released ? ["paste", "target-read"] : ["paste", "target-read", "siri"])
+    }
+
+    @MainActor
+    func testSiriHoldAcrossAnEmptyTranscriptionRespectsReleaseAndKeepsFeedback() async throws {
+        for (releaseBeforeFailure, recognitionError) in [
+            (false, false), (true, false), (false, true), (true, true),
+        ] {
+            let directory = try TestSupport.makeTemporaryDirectory()
+            let defaults = [UserDefaultsKeys.microphoneKeyHoldForSiri, UserDefaultsKeys.dictationHotkeysPaused]
+                .map { ($0, UserDefaults.standard.object(forKey: $0)) }
+            var owner: DictationContext?
+            defer {
+                owner = nil
+                MockTranscriptionPlugin.reset()
+                for (key, value) in defaults { Self.restoreUserDefault(value, forKey: key) }
+                TestSupport.remove(directory)
+            }
+            UserDefaults.standard.set(false, forKey: UserDefaultsKeys.dictationHotkeysPaused)
+            MockTranscriptionPlugin.reset()
+            MockTranscriptionPlugin.setResponseText("")
+            if recognitionError { MockTranscriptionPlugin.setFailureMessage("Synthetic recognizer failure") }
+            let recoveryStore = DictationRecoveryAudioStore(
+                directory: directory.appendingPathComponent("dictation-recovery", isDirectory: true),
+                retentionPolicy: .never
+            )
+            let samples = Array(repeating: Float(0.25), count: Int(AudioRecordingService.targetSampleRate))
+            owner = Self.makeDictationContext(appSupportDirectory: directory, audioRecordingRecoveryAudioStore: recoveryStore)
+            let context = try XCTUnwrap(owner)
+            let vm = context.dictationViewModel
+            let hotkeys = context.hotkeyService
+            hotkeys.suspendMonitoring()
+            hotkeys.setHotkeyForTesting(.microphoneKey, for: .toggle)
+            hotkeys.microphoneKeyHoldForSiri = true
+            let stopGate = RecorderStartGate()
+            context.audioRecordingService.hasMicrophonePermissionOverride = true
+            context.audioRecordingService.inputAvailabilityOverride = { _ in true }
+            context.audioRecordingService.startRecordingOverride = {}
+            context.audioRecordingService.stopRecordingOverride = { _ in
+                _ = await stopGate.enter()
+                await stopGate.waitForRelease()
+                return samples
+            }
+            context.textInsertionService.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
+            context.textInsertionService.selectedTextOverride = { nil }
+            let activations = SiriActivationProbe()
+            vm.configureMicrophoneKeySiri(otherAudioIsIdle: { true }) { allowed in
+                XCTAssertTrue(allowed())
+                XCTAssertEqual(vm.state, .inserting)
+                XCTAssertNotNil(vm.actionFeedbackMessage)
+                activations.append("siri")
+            }
+            defer { hotkeys.onMicrophoneKeySiriHold = nil }
+
+            let sessionID = vm.apiStartRecording()
+            await vm.testingWaitForRecordingStart()
+            recoveryStore.startNewRecording()
+            recoveryStore.append(samples)
+            _ = vm.apiStopRecording()
+            await stopGate.waitForFirstEntry()
+            let down = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 0xB0, keyDown: true))
+            down.timestamp = HotkeyService.requestTimestamp() - 600_000_000
+            down.flags = []
+            let up = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [])
+            XCTAssertTrue(hotkeys.processEventForTesting(try XCTUnwrap(NSEvent(cgEvent: down)), source: .eventTap))
+            try await Task.sleep(for: .milliseconds(50))
+            XCTAssertTrue(activations.actions.isEmpty)
+            if releaseBeforeFailure { _ = hotkeys.processEventForTesting(up, source: .eventTap) }
+            await stopGate.release()
+            await Self.waitForDictationSessionToFinish(vm, id: sessionID)
+            XCTAssertEqual(vm.apiDictationSession(id: sessionID)?.status, .failed)
+            XCTAssertEqual(recoveryStore.recoveryURLs.count, 1, "The original recording remains recoverable.")
+            XCTAssertEqual(activations.actions, releaseBeforeFailure ? [] : ["siri"])
+            if !releaseBeforeFailure { _ = hotkeys.processEventForTesting(up, source: .eventTap) }
+            XCTAssertEqual(vm.microphoneSiriReadiness, .ready)
+            XCTAssertTrue(vm.canDismissActionFeedback, "The original error and its lifecycle remain intact.")
+        }
+    }
+    #endif
+
     @MainActor
     func testHotkeyStartDuringInsertingIsBufferedExactlyOnce() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
@@ -10474,6 +11005,9 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             XCTAssertEqual(viewModel.state, .inserting, scenario)
             XCTAssertEqual(viewModel.actionFeedbackRemainingFraction, 0, scenario)
             XCTAssertFalse(viewModel.canDismissActionFeedback, scenario)
+            #if !APPSTORE
+            XCTAssertEqual(viewModel.microphoneSiriReadiness, .blocked, scenario)
+            #endif
 
             viewModel.dismissActionFeedback()
             XCTAssertEqual(viewModel.state, .inserting, scenario)
@@ -10502,6 +11036,9 @@ final class TypeWhisperIntegrationTests: XCTestCase {
                 XCTAssertEqual(viewModel.actionFeedbackMessage, completedMessage, scenario)
                 XCTAssertEqual(viewModel.actionFeedbackIsError, scenario == "failure", scenario)
                 XCTAssertTrue(viewModel.canDismissActionFeedback, scenario)
+                #if !APPSTORE
+                XCTAssertEqual(viewModel.microphoneSiriReadiness, .ready, scenario)
+                #endif
                 viewModel.dismissActionFeedback()
                 XCTAssertEqual(viewModel.state, .idle, scenario)
                 XCTAssertNil(viewModel.actionFeedbackMessage, scenario)
@@ -11570,6 +12107,11 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         await Self.waitForDictationSessionToFinish(context.dictationViewModel, id: sessionID)
 
         let session = context.dictationViewModel.apiDictationSession(id: sessionID)
+        #if !APPSTORE
+        if session?.status == .failed {
+            XCTAssertEqual(context.dictationViewModel.microphoneSiriReadiness, .ready)
+        }
+        #endif
         return (
             session?.status,
             session?.error,
@@ -17309,6 +17851,10 @@ final class TypeWhisperIntegrationTests: XCTestCase {
                 settingsTab: .home
             )
         )
+        #if !APPSTORE
+        XCTAssertEqual(context.dictationViewModel.microphoneSiriReadiness, .ready,
+                       "A permission-error banner is feedback, not active capture.")
+        #endif
         // Taking the indicator's action (here: Open Settings) clears it as well.
         context.dictationViewModel.performActionFeedbackAction(openRecoverySettingsWindow: false)
         XCTAssertNil(context.dictationViewModel.lastDictationError)
@@ -17587,6 +18133,14 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             "\(noSpeechMessage)\n\(recoveryMessage)"
         )
         XCTAssertEqual(context.dictationViewModel.actionFeedbackActionTitle, openRecoveryTitle)
+        #if !APPSTORE
+        let vm = context.dictationViewModel
+        vm.setActionFeedbackHovered(true)
+        XCTAssertEqual(vm.microphoneSiriReadiness, .ready,
+                       "Reading a saved recording's recovery banner must not own the microphone or insertion target.")
+        XCTAssertEqual(vm.actionFeedbackActionTitle, openRecoveryTitle)
+        XCTAssertEqual(vm.apiDictationSession(id: sessionID)?.status, .failed)
+        #endif
         XCTAssertFalse(context.dictationViewModel.actionFeedbackIsError)
     }
 
@@ -17728,6 +18282,12 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         await Self.waitForDictationSessionToFinish(context.dictationViewModel, id: sessionID)
 
         let session = context.dictationViewModel.apiDictationSession(id: sessionID)
+        #if !APPSTORE
+        if session?.status == .failed {
+            XCTAssertEqual(context.dictationViewModel.microphoneSiriReadiness, .ready,
+                           "A finished no-speech take must not block Siri, with or without a recovery file.")
+        }
+        #endif
         return (
             session?.status,
             session?.error,
@@ -18048,6 +18608,9 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(context.dictationViewModel.actionFeedbackMessage, expectedFailure)
         XCTAssertNil(context.dictationViewModel.actionFeedbackActionTitle)
         XCTAssertTrue(context.dictationViewModel.actionFeedbackIsError)
+        #if !APPSTORE
+        XCTAssertEqual(context.dictationViewModel.microphoneSiriReadiness, .ready)
+        #endif
     }
 
     @MainActor
@@ -24192,9 +24755,12 @@ final class AudioRecordingServiceInputAvailabilityTests: XCTestCase {
 
 final class HotkeyServiceCompatibilityTests: XCTestCase {
     private var originalDictationHotkeysPausedDefault: Any?
+    private var originalMicrophoneKeySiriDefault: Any?
 
     override func setUp() {
         super.setUp()
+        originalMicrophoneKeySiriDefault = UserDefaults.standard.object(forKey: UserDefaultsKeys.microphoneKeyHoldForSiri)
+        UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.microphoneKeyHoldForSiri)
         originalDictationHotkeysPausedDefault = UserDefaults.standard.object(forKey: UserDefaultsKeys.dictationHotkeysPaused)
         UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.dictationHotkeysPaused)
     }
@@ -24207,6 +24773,12 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
             UserDefaults.standard.removeObject(forKey: key)
         }
         originalDictationHotkeysPausedDefault = nil
+        if let originalMicrophoneKeySiriDefault {
+            UserDefaults.standard.set(originalMicrophoneKeySiriDefault, forKey: UserDefaultsKeys.microphoneKeyHoldForSiri)
+        } else {
+            UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.microphoneKeyHoldForSiri)
+        }
+        originalMicrophoneKeySiriDefault = nil
         super.tearDown()
     }
 
@@ -24432,11 +25004,266 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         XCTAssertTrue(transitions.isEmpty)
     }
 
+    func testSiriInputMonitoringHintDependsOnActualTapPermission() {
+        let complete: CGEventMask = (1 << CGEventType.keyDown.rawValue)
+            | (1 << CGEventType.keyUp.rawValue) | (1 << CGEventType.flagsChanged.rawValue)
+        let flagsOnly: CGEventMask = 1 << CGEventType.flagsChanged.rawValue
+        XCTAssertFalse(HotkeyService.needsSiriKeyboardAccessHint(actualMask: complete, hasTap: true, listenGranted: false))
+        XCTAssertTrue(HotkeyService.needsSiriKeyboardAccessHint(actualMask: flagsOnly, hasTap: true, listenGranted: false))
+        XCTAssertTrue(HotkeyService.needsSiriKeyboardAccessHint(actualMask: flagsOnly, hasTap: true, listenGranted: true))
+        XCTAssertFalse(HotkeyService.needsSiriKeyboardAccessHint(actualMask: nil, hasTap: true, listenGranted: false))
+        XCTAssertTrue(HotkeyService.needsSiriKeyboardAccessHint(actualMask: nil, hasTap: false, listenGranted: false))
+    }
+
+    @MainActor
+    func testImportedInactiveToggleCannotGiveSiriAnotherModesMicrophoneKey() async throws {
+        for owner in [HotkeySlotType.hybrid, .pushToTalk] {
+            let service = microphoneKeyService()
+            defer { service.suspendMonitoring() }
+            service.setHotkeyForTesting(.microphoneKey, for: owner)
+            service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+            service.microphoneKeyHoldForSiri = true
+            service.setMicrophoneSiriTapRoute { .visible }
+            service.microphoneSiriPanelRoute = { .visible }
+            var actions: [String] = []
+            service.onDictationStart = { _ in actions.append("start") }
+            service.onDictationStop = { actions.append("stop") }
+            service.onBlockedMicrophoneSiriPress = { actions.append("blocked") }
+            XCTAssertEqual(service.microphoneKeySlot, owner)
+            XCTAssertFalse(service.canInvokeMicrophoneSiri)
+            for down in [true, false] {
+                let event = try makeKeyboardEvent(keyCode: 0xB0, keyDown: down, flags: [])
+                XCTAssertTrue(service.decideEventTapEventForTesting(try XCTUnwrap(event.cgEvent)))
+                await drainMicrophoneKeyActions()
+            }
+            XCTAssertEqual(actions, owner == .hybrid ? ["start"] : ["start", "stop"])
+        }
+    }
+
+    @MainActor
+    func testDoubleTapOnlyMicrophoneBindingDoesNotEnableTheSiriPreset() async throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        let double = UnifiedHotkey(keyCode: 0xB0, modifierFlags: 0, isFn: false, isDoubleTap: true)
+        service.setHotkeyForTesting(double, for: .toggle)
+        service.microphoneKeyHoldForSiri = true
+        service.setMicrophoneSiriTapRoute { .visible }
+        service.microphoneSiriPanelRoute = { .visible }
+        var actions: [String] = []
+        service.onDictationStart = { _ in actions.append("start") }
+        service.onBlockedMicrophoneSiriPress = { actions.append("blocked") }
+        XCTAssertNil(service.microphoneKeySlot)
+        XCTAssertFalse(service.canInvokeMicrophoneSiri)
+        for down in [true, false, true, false] {
+            let event = try makeKeyboardEvent(keyCode: 0xB0, keyDown: down, flags: [])
+            XCTAssertTrue(service.decideEventTapEventForTesting(try XCTUnwrap(event.cgEvent)))
+            await drainMicrophoneKeyActions()
+        }
+        XCTAssertEqual(actions, ["start"])
+    }
+
+    @MainActor
+    func testSiriMicrophoneFilterConsumesTheVisiblePressAcrossPanelChanges() throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        service.microphoneKeyHoldForSiri = true
+        let route = OSAllocatedUnfairLock(initialState: SiriPanelMonitor.Route.visible)
+        service.setMicrophoneSiriTapRoute { route.withLock { $0 } }
+        service.microphoneSiriPanelRoute = { route.withLock { $0 } }
+        var starts = 0
+        var holds = 0
+        service.onDictationStart = { _ in starts += 1 }
+        service.onMicrophoneKeySiriHold = { holds += 1 }
+
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true, at: -1)))
+        route.withLock { $0 = .typeWhisper }
+        let repeated = try tapKey(0xB0, down: true, at: -0.9)
+        repeated.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
+        XCTAssertTrue(service.decideEventTapEventForTesting(repeated))
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: false, at: -0.8)))
+        runMainQueue()
+        XCTAssertEqual(starts, 0)
+        XCTAssertEqual(holds, 0)
+
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true, at: -0.5)))
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: false, at: -0.4)))
+        runMainQueue()
+        XCTAssertEqual(starts, 1)
+        XCTAssertEqual(holds, 0)
+    }
+
+    @MainActor
+    func testSiriMicrophoneFilterConsumesUnknownPanelForTheWholePress() throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        service.microphoneKeyHoldForSiri = true
+        let route = OSAllocatedUnfairLock(initialState: SiriPanelMonitor.Route.consume)
+        service.setMicrophoneSiriTapRoute { route.withLock { $0 } }
+        service.microphoneSiriPanelRoute = { route.withLock { $0 } }
+        var starts = 0
+        service.onDictationStart = { _ in starts += 1 }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true, at: -0.4)))
+        route.withLock { $0 = .typeWhisper }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: false, at: -0.3)))
+        runMainQueue()
+        XCTAssertEqual(starts, 0)
+    }
+
+    @MainActor
+    func testSiriMicrophoneFilterConsumesRapidTapsAndHoldsBeforeConfirmedDismissal() throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        service.microphoneKeyHoldForSiri = true
+        let state = OSAllocatedUnfairLock(initialState: SiriPanelMonitor.State())
+        state.withLock { $0.update(.hidden, scanStartedAt: 1) }
+        service.setMicrophoneSiriTapRoute { state.withLock { $0.route } }
+        service.microphoneSiriPanelRoute = { state.withLock { $0.route } }
+        var starts = 0
+        var holds = 0
+        var refreshRequests = 0
+        service.onDictationStart = { _ in starts += 1 }
+        service.onMicrophoneKeySiriHold = { holds += 1 }
+        service.onBlockedMicrophoneSiriPress = { refreshRequests += 1 }
+        XCTAssertTrue(state.withLock { $0.beginPresentation(at: 2) })
+        let phases: [(SiriPanelMonitor.Snapshot?, Double)] = [(nil, -5), (nil, -4), (.visible, -3), (.unavailable, -2)]
+        for (snapshot, offset) in phases {
+            if let snapshot { state.withLock { $0.update(snapshot, scanStartedAt: 3) } }
+            XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true, at: offset)))
+            XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: false, at: offset + 0.6)))
+        }
+        runMainQueue()
+        XCTAssertEqual(starts, 0)
+        XCTAssertEqual(holds, 0)
+        XCTAssertEqual(refreshRequests, phases.count)
+        state.withLock { $0.update(.hidden, scanStartedAt: 4) }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true, at: -0.5)))
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: false, at: -0.4)))
+        runMainQueue()
+        XCTAssertEqual(starts, 1)
+        XCTAssertEqual(holds, 0)
+    }
+
+    @MainActor
+    func testSiriMicrophoneFilterConsumesContendedGestureWithoutAdoptingIt() throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        service.microphoneKeyHoldForSiri = true
+        service.setMicrophoneSiriTapRoute { .consume }
+        var starts = 0
+        service.onDictationStart = { _ in starts += 1 }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true, at: -1)))
+        // The previous release was missed. A new locked-filter gesture is swallowed, not dispatched.
+        nonisolated(unsafe) let press = try tapKey(0xB0, down: true, at: -0.5)
+        service.withTapFilterLockedForTesting {
+            XCTAssertTrue(service.decideEventTapEventForTesting(press))
+        }
+        let repeatEvent = try tapKey(0xB0, down: true, at: -0.4)
+        repeatEvent.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
+        XCTAssertTrue(service.decideEventTapEventForTesting(repeatEvent))
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: false, at: -0.3)))
+        runMainQueue()
+        XCTAssertEqual(starts, 0)
+        service.setMicrophoneSiriTapRoute { .typeWhisper }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true, at: -0.2)))
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: false, at: -0.1)))
+        runMainQueue()
+        XCTAssertEqual(starts, 1, "A new press recovers after contention.")
+    }
+
+    @MainActor
+    func testSiriMicrophoneFilterRecoversAfterContendedReleaseOfAcceptedPress() throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        service.microphoneKeyHoldForSiri = true
+        service.setMicrophoneSiriTapRoute { .typeWhisper }
+        var starts = 0
+        service.onDictationStart = { _ in starts += 1 }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true, at: -1)))
+        runMainQueue()
+        nonisolated(unsafe) let release = try tapKey(0xB0, down: false, at: -0.8)
+        service.withTapFilterLockedForTesting {
+            XCTAssertTrue(service.decideEventTapEventForTesting(release))
+        }
+        runMainQueue()
+        XCTAssertEqual(starts, 0)
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true, at: -0.5)))
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: false, at: -0.4)))
+        runMainQueue()
+        XCTAssertEqual(starts, 1, "A missing release must not discard the next valid press.")
+    }
+
+    @MainActor
+    func testFreshMicrophoneTapAfterLostReleaseUsesOnlyTheNewPress() throws {
+        for alreadyRecording in [false, true] {
+            let service = microphoneKeyService()
+            defer { service.suspendMonitoring() }
+            service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+            service.microphoneKeyHoldForSiri = true
+            var actions: [String] = []
+            service.onDictationStart = { _ in actions.append("start") }
+            service.onDictationStop = { actions.append("stop") }
+            service.onMicrophoneKeySiriHold = { actions.append("siri") }
+            func edge(_ down: Bool, _ offset: Double, repeated: Bool = false) throws {
+                let key = try tapKey(0xB0, down: down, at: offset)
+                if repeated { key.setIntegerValueField(.keyboardEventAutorepeat, value: 1) }
+                XCTAssertTrue(service.decideEventTapEventForTesting(key))
+            }
+            if alreadyRecording {
+                try edge(true, -2.0)
+                try edge(false, -1.95)
+                runMainQueue()
+                XCTAssertEqual(actions, ["start"])
+            }
+            // The release of the original press never arrives. A real, non-repeat
+            // down after the hold threshold begins a new 50 ms tap. The main
+            // queue handles all edges later, so only their timestamps count.
+            try edge(true, -0.85)
+            try edge(true, -0.10)
+            try edge(true, -0.08, repeated: true)
+            try edge(false, -0.05)
+            runMainQueue()
+            XCTAssertEqual(actions, alreadyRecording ? ["start", "stop"] : ["start"])
+        }
+    }
+
+    @MainActor
+    func testFreshMicrophoneTapAfterLostReleaseAndBlockedSiriGesture() throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        service.microphoneKeyHoldForSiri = true
+        let route = OSAllocatedUnfairLock(initialState: SiriPanelMonitor.Route.typeWhisper)
+        service.setMicrophoneSiriTapRoute { route.withLock { $0 } }
+        service.microphoneSiriPanelRoute = { route.withLock { $0 } }
+        var actions: [String] = []
+        service.onDictationStart = { _ in actions.append("start") }
+        service.onMicrophoneKeySiriHold = { actions.append("siri") }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true, at: -1)))
+        // A system-visible panel owns this entire press, including a release
+        // after dismissal. Only the next fresh tap may start a recording.
+        route.withLock { $0 = .visible }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true, at: -0.5)))
+        route.withLock { $0 = .typeWhisper }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: false, at: -0.4)))
+        runMainQueue()
+        XCTAssertTrue(actions.isEmpty)
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true, at: -0.12)))
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: false, at: -0.07)))
+        runMainQueue()
+        XCTAssertEqual(actions, ["start"])
+    }
+
     @MainActor
     func testFreshMicrophoneTapAfterLostReleaseStopsPlainToggleDictation() throws {
         let service = microphoneKeyService()
         defer { service.suspendMonitoring() }
         service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        service.microphoneKeyHoldForSiri = false
         var actions: [String] = []
         service.onDictationStart = { _ in actions.append("start") }
         service.onDictationStop = { actions.append("stop") }
@@ -24887,6 +25714,728 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         service.dictationHotkeysPaused = true
         await drainMicrophoneKeyActions()
         XCTAssertNil(service.currentMode)
+    }
+
+    @MainActor
+    func testSiriOwnsTheEntireMicrophonePressEvenIfItsPanelClosesOnKeyDown() async throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        service.microphoneKeyHoldForSiri = true
+        var visible = true
+        service.microphoneSiriPanelRoute = { visible ? .visible : .typeWhisper }
+        var actions: [String] = []
+        service.onDictationStart = { _ in actions.append("start") }
+        service.onDictationStop = { actions.append("stop") }
+        service.onMicrophoneKeySiriHold = { actions.append("hold") }
+
+        let down = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [.maskSecondaryFn])
+        let repeated = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [], isRepeat: true)
+        let up = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [])
+        XCTAssertTrue(service.processEventForTesting(down, source: .eventTap))
+        visible = false
+        XCTAssertTrue(service.processEventForTesting(repeated, source: .eventTap))
+        XCTAssertTrue(service.processEventForTesting(up, source: .eventTap))
+        XCTAssertTrue(service.processEventForTesting(up, source: .monitor))
+        await drainMicrophoneKeyActions()
+        XCTAssertTrue(actions.isEmpty)
+
+        for recording in [false, true] {
+            visible = recording
+            // Each physical press has its own timestamp. Reposting the previous
+            // NSEvent is a compatibility-monitor duplicate, not a second tap.
+            let freshDown = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [.maskSecondaryFn])
+            let freshUp = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [])
+            XCTAssertTrue(service.processEventForTesting(freshDown, source: .eventTap))
+            XCTAssertTrue(service.processEventForTesting(freshUp, source: .eventTap))
+            await drainMicrophoneKeyActions()
+            if !recording { XCTAssertEqual(actions, ["start"]) }
+        }
+        XCTAssertEqual(actions, ["start", "stop"], "An existing recording can still be stopped.")
+    }
+
+    @MainActor
+    func testSiriUnknownOrNewlyPresentedPanelCannotStartDictationOnRelease() async throws {
+        for startingRoute: SiriPanelMonitor.Route in [.typeWhisper, .consume] {
+            let service = microphoneKeyService()
+            defer { service.suspendMonitoring() }
+            service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+            service.microphoneKeyHoldForSiri = true
+            var route = startingRoute
+            service.microphoneSiriPanelRoute = { route }
+            var started = false
+            service.onDictationStart = { _ in started = true }
+            let down = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [])
+            let up = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [])
+            XCTAssertTrue(service.processEventForTesting(down, source: .eventTap))
+            route = startingRoute == .consume ? .typeWhisper : .visible
+            XCTAssertTrue(service.processEventForTesting(up, source: .eventTap))
+            await drainMicrophoneKeyActions()
+            XCTAssertFalse(started)
+        }
+    }
+
+    @MainActor
+    func testSiriPresentationUsesOnlyItsExactGroupAndNeverBlocksOnProcessLifetime() {
+        XCTAssertTrue(SiriPanelMonitor.isSiriGroup(role: "AXGroup", identifier: "SiriWindow"))
+        XCTAssertFalse(SiriPanelMonitor.isSiriGroup(role: "AXWindow", identifier: "SiriWindow"))
+        XCTAssertFalse(SiriPanelMonitor.isSiriGroup(role: "AXGroup", identifier: "NotificationCenter"))
+        let now: UInt64 = 10
+        var state = SiriPanelMonitor.State()
+        XCTAssertEqual(state.route, .consume, "No recording before the initial snapshot.")
+        state.update(.hidden, scanStartedAt: now)
+        XCTAssertTrue(state.beginPresentation(at: now))
+        for _ in 0..<4 {
+            XCTAssertEqual(state.route, .consume, "Multiple rapid taps remain consumed before confirmed presentation.")
+        }
+        let deadline = now + SiriPanelMonitor.presentationWatchdog
+        state.update(.hidden, scanStartedAt: deadline - 1)
+        XCTAssertEqual(state.route, .consume, "An old or pre-deadline idle snapshot cannot release the guard.")
+        state.update(.unavailable, scanStartedAt: deadline)
+        XCTAssertEqual(state.route, .consume, "No trustworthy snapshot: do not activate macOS Dictation.")
+        state.update(.hidden, scanStartedAt: deadline)
+        XCTAssertEqual(state.route, .typeWhisper, "A fresh idle snapshot after no-show restores dictation.")
+        XCTAssertTrue(state.beginPresentation(at: deadline))
+        state.update(.visible, scanStartedAt: deadline + 1)
+        XCTAssertEqual(state.route, .visible)
+        state.update(.hidden, scanStartedAt: deadline + 2)
+        XCTAssertEqual(state.route, .typeWhisper, "Confirmed dismissal has no cooldown.")
+        XCTAssertTrue(state.beginPresentation(at: deadline + 3))
+        state.failedPresentation(at: now)
+        XCTAssertEqual(state.route, .consume, "An old AX error cannot release a newer launch.")
+        state.failedPresentation(at: deadline + 3)
+        state.update(.hidden, scanStartedAt: deadline + 4)
+        XCTAssertEqual(state.route, .typeWhisper)
+
+    }
+
+    @MainActor
+    func testSiriPreDispatchTokenRequiresStillTrustedHiddenSnapshot() {
+        var state = SiriPanelMonitor.State()
+        state.update(.hidden, scanStartedAt: 1)
+        XCTAssertTrue(state.beginPresentation(at: 2))
+        XCTAssertTrue(state.permitsPresentationDispatch(2))
+        state.beginRefresh(.systemInterfaceChanged)
+        XCTAssertFalse(state.permitsPresentationDispatch(2), "A new unresolved AX event must veto dispatch.")
+        state.update(.hidden, scanStartedAt: 3)
+        XCTAssertTrue(state.permitsPresentationDispatch(2), "A fresh verified hidden sample can still permit the current request.")
+        state.update(.unavailable, scanStartedAt: 4)
+        XCTAssertFalse(state.permitsPresentationDispatch(2), "Do not perform AXPress across a read failure.")
+        state.update(.visible, scanStartedAt: 5)
+        XCTAssertFalse(state.permitsPresentationDispatch(2))
+        state.update(.hidden, scanStartedAt: 6)
+        XCTAssertFalse(state.permitsPresentationDispatch(2), "A cleared token cannot resurrect.")
+    }
+
+    @MainActor
+    func testSiriFreshConfirmationChecksFullySubscribedHiddenSnapshot() async {
+        for observed: SiriPanelMonitor.Snapshot in [.hidden, .visible, .unavailable] {
+            let scans = OSAllocatedUnfairLock(initialState: 0)
+            let monitor = SiriPanelMonitor(testingSnapshot: .hidden, subscriptionComplete: true) { _ in
+                scans.withLock { $0 += 1 }
+                return observed
+            }
+            defer { monitor.setEnabled(false) }
+            XCTAssertEqual(monitor.routeForTap(), .typeWhisper)
+            let confirmed = await withCheckedContinuation { continuation in
+                monitor.confirmHiddenForTap { continuation.resume(returning: $0) }
+            }
+            XCTAssertEqual(scans.withLock { $0 }, 1, "The complete AX subscription may silently miss a window transition.")
+            XCTAssertEqual(confirmed, observed == .hidden)
+            XCTAssertEqual(monitor.routeForTap(), observed == .visible ? .visible : observed == .hidden ? .typeWhisper : .consume)
+        }
+    }
+
+    @MainActor
+    func testSiriFreshConfirmationDoesNotStartAfterUnresponsiveHost() async {
+        let resumeScan = DispatchSemaphore(value: 0)
+        let monitor = SiriPanelMonitor(testingSnapshot: .hidden, subscriptionComplete: true) { _ in
+            _ = resumeScan.wait(timeout: .now() + 2)
+            return .hidden
+        }
+        defer {
+            monitor.setEnabled(false)
+            resumeScan.signal()
+        }
+        let began = DispatchTime.now()
+        let confirmed = await withCheckedContinuation { continuation in
+            monitor.confirmHiddenForTap { continuation.resume(returning: $0) }
+        }
+        XCTAssertFalse(confirmed, "A cached hidden result cannot bypass the confirmation deadline.")
+        XCTAssertLessThan(DispatchTime.now().uptimeNanoseconds - began.uptimeNanoseconds, 1_500_000_000)
+    }
+
+    @MainActor
+    func testSiriFreshConfirmationSupersedesAnEarlierScan() async {
+        let scans = OSAllocatedUnfairLock(initialState: 0)
+        let resumeScan = DispatchSemaphore(value: 0)
+        let monitor = SiriPanelMonitor(testingSnapshot: .hidden, subscriptionComplete: true) { _ in
+            let count = scans.withLock { $0 += 1; return $0 }
+            if count == 1 {
+                _ = resumeScan.wait(timeout: .now() + 2)
+                return .hidden
+            }
+            return .visible
+        }
+        defer {
+            monitor.setEnabled(false)
+            resumeScan.signal()
+        }
+        let firstResult = OSAllocatedUnfairLock<Bool?>(initialState: nil)
+        monitor.confirmHiddenForTap { result in firstResult.withLock { $0 = result } }
+        let secondResult = await withCheckedContinuation { continuation in
+            monitor.confirmHiddenForTap { continuation.resume(returning: $0) }
+            resumeScan.signal()
+        }
+        XCTAssertEqual(firstResult.withLock { $0 }, false)
+        XCTAssertFalse(secondResult, "A scan begun before the second press cannot authorize it.")
+        XCTAssertEqual(scans.withLock { $0 }, 2)
+    }
+
+    @MainActor
+    func testSiriPresentationRequiresFreshHiddenAndStillCurrentGesture() async {
+        for observed: SiriPanelMonitor.Snapshot in [.visible, .unavailable, .hidden] {
+            let monitor = SiriPanelMonitor(testingSnapshot: .hidden, subscriptionComplete: true) { _ in observed }
+            defer { monitor.setEnabled(false) }
+            let token = await withCheckedContinuation { continuation in
+                monitor.confirmPresentationIfIdle(whileAllowed: { true }) {
+                    continuation.resume(returning: $0)
+                }
+            }
+            if let token {
+                XCTAssertEqual(observed, .hidden)
+                XCTAssertTrue(monitor.permitsPresentationDispatch(token))
+                monitor.setEnabled(false)
+                XCTAssertFalse(monitor.permitsPresentationDispatch(token))
+            } else {
+                XCTAssertNotEqual(observed, .hidden)
+            }
+        }
+
+        let allowed = OSAllocatedUnfairLock(initialState: true)
+        let resumeScan = DispatchSemaphore(value: 0)
+        let monitor = SiriPanelMonitor(testingSnapshot: .hidden, subscriptionComplete: true) { _ in
+            _ = resumeScan.wait(timeout: .now() + 2)
+            return .hidden
+        }
+        defer { monitor.setEnabled(false); resumeScan.signal() }
+        let token = await withCheckedContinuation { continuation in
+            monitor.confirmPresentationIfIdle(whileAllowed: { allowed.withLock { $0 } }) {
+                continuation.resume(returning: $0)
+            }
+            allowed.withLock { $0 = false }
+            resumeScan.signal()
+        }
+        XCTAssertNil(token, "A new gesture or audio capture can cancel the request during AX confirmation.")
+    }
+
+    @MainActor
+    func testDelayedSiriFallbackPollDoesNotConsumeATapWhileThePanelIsHidden() async throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        service.microphoneKeyHoldForSiri = true
+        var state = SiriPanelMonitor.State()
+        state.update(.hidden, scanStartedAt: 1)
+        service.microphoneSiriPanelRoute = { state.route }
+        var actions: [String] = []
+        service.onDictationStart = { _ in actions.append("start") }
+        service.onDictationStop = { actions.append("stop") }
+
+        var answer: (@Sendable (Bool) -> Void)?
+        service.confirmMicrophoneSiriStart = { answer = $0 }
+        state.beginRefresh(.verifySnapshot)
+        for turn in 0..<2 {
+            let down = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [])
+            let up = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [])
+            XCTAssertTrue(service.processEventForTesting(down, source: .eventTap))
+            XCTAssertTrue(service.processEventForTesting(up, source: .eventTap))
+            await drainMicrophoneKeyActions()
+            if turn == 0 {
+                XCTAssertTrue(actions.isEmpty, "Do not start from the previous hidden snapshot while verifying.")
+                let finish = try XCTUnwrap(answer)
+                state.update(.hidden, scanStartedAt: 2)
+                finish(true)
+                answer = nil
+                XCTAssertEqual(actions, ["start"], "A confirmed idle tap is not lost.")
+            }
+        }
+        XCTAssertEqual(actions, ["start", "stop"])
+        XCTAssertNil(answer, "Stopping an existing recording does not wait on AX.")
+        state.beginRefresh(.systemInterfaceChanged)
+        XCTAssertEqual(state.route, .consume, "Only a real UI change invalidates an idle snapshot.")
+    }
+
+    @MainActor
+    func testDeferredSiriTapCannotStartAfterPresentationOrInterruption() async throws {
+        for interruption in ["visible", "stale-positive", "unavailable", "timeout", "session", "pause", "new-recording", "chord", "disable", "new-press"] {
+            let service = microphoneKeyService()
+            defer { service.suspendMonitoring(); service.dictationHotkeysPaused = false }
+            service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+            service.microphoneKeyHoldForSiri = true
+            var state = SiriPanelMonitor.State()
+            state.update(.hidden, scanStartedAt: 1)
+            service.microphoneSiriPanelRoute = { state.route }
+            var answer: (@Sendable (Bool) -> Void)?
+            service.confirmMicrophoneSiriStart = { answer = $0 }
+            var started = false
+            service.onDictationStart = { _ in started = true }
+            state.beginRefresh(.verifySnapshot)
+            XCTAssertTrue(service.processEventForTesting(try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: []), source: .eventTap))
+            XCTAssertTrue(service.processEventForTesting(try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: []), source: .eventTap))
+            await drainMicrophoneKeyActions()
+            let finish = try XCTUnwrap(answer)
+            switch interruption {
+            case "visible", "stale-positive", "unavailable":
+                state.beginRefresh(.systemInterfaceChanged)
+                state.update(interruption == "unavailable" ? .unavailable : .visible, scanStartedAt: 2)
+            case "session": service.invalidateMicrophoneSiriGestureForSessionChange()
+            case "pause":
+                service.dictationHotkeysPaused = true
+                service.dictationHotkeysPaused = false
+            case "new-recording": service.abandonMicrophoneSiriOutputHold()
+            case "chord": _ = service.processEventForTesting(try makeKeyboardEvent(keyCode: 0x60, keyDown: true, flags: [.maskSecondaryFn]), source: .eventTap)
+            case "disable": service.microphoneKeyHoldForSiri = false
+            case "new-press": _ = service.processEventForTesting(try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: []), source: .eventTap)
+            default: break
+            }
+            finish(!["visible", "unavailable", "timeout"].contains(interruption))
+            XCTAssertFalse(started, interruption)
+        }
+    }
+
+    @MainActor
+    func testOutdatedPositiveSiriObservationVetoesThePendingTapEvenAfterImmediateDismissal() {
+        var state = SiriPanelMonitor.State()
+        state.update(.hidden, scanStartedAt: 1)
+        XCTAssertNil(state.completeScan(.hidden, scanStartedAt: 2, current: false))
+        XCTAssertEqual(state.completeScan(.visible, scanStartedAt: 3, current: false), false)
+        XCTAssertEqual(state.route, .visible, "The old tap was vetoed; a newer scan cannot resurrect it.")
+        XCTAssertNil(state.completeScan(.hidden, scanStartedAt: 4, current: false))
+        XCTAssertEqual(state.route, .visible)
+        XCTAssertEqual(state.completeScan(.hidden, scanStartedAt: 5, current: true), true)
+        XCTAssertEqual(state.route, .typeWhisper, "Only a new tap can use the confirmed dismissal.")
+    }
+
+    @MainActor
+    func testSiriAXScanDistinguishesOrdinaryNotificationsFromIncompleteTraversal() {
+        struct Node {
+            let role: String
+            var id: String?
+            var children: [Node]? = []
+        }
+        func scan(_ root: Node) -> SiriPanelMonitor.Snapshot {
+            SiriPanelMonitor.scanContainers(root, children: { $0.children }, role: { $0.role }, identifier: { $0.id })
+        }
+        let marker = Node(role: "AXGroup", id: "SiriWindow")
+        let notification = Node(role: "AXGroup", id: "notification", children: [Node(role: "AXList", children: nil)])
+        XCTAssertEqual(scan(Node(role: "AXWindow", children: [notification])), .hidden)
+        XCTAssertEqual(scan(Node(role: "AXWindow", children: [notification, marker])), .visible)
+        XCTAssertEqual(scan(Node(role: "AXWindow", children: nil)), .unavailable)
+        var nested = marker
+        for _ in 0..<8 { nested = Node(role: "AXGroup", children: [nested]) }
+        XCTAssertEqual(scan(nested), .unavailable, "Unexplored containers are not evidence of dismissal.")
+        let wide = Array(repeating: Node(role: "AXButton"), count: 48) + [marker]
+        XCTAssertEqual(scan(Node(role: "AXWindow", children: wide)), .unavailable)
+    }
+
+    @MainActor
+    func testSiriObserverConsumesUnknownAndRecoversFromPermissionOrMissingNotifications() {
+        typealias Monitor = SiriPanelMonitor
+        XCTAssertNil(Monitor.subscriptionCompleteness([.notificationUnsupported, .apiDisabled]))
+        XCTAssertEqual(Monitor.subscriptionCompleteness([.success, .notificationUnsupported, .success]), false)
+        XCTAssertEqual(Monitor.subscriptionCompleteness([.success, .success, .success]), true)
+        XCTAssertNil(Monitor.recoveryDelay(snapshot: .hidden, complete: true, failures: 0))
+        XCTAssertEqual(Monitor.recoveryDelay(snapshot: .hidden, complete: false, failures: 0), 0.5)
+        XCTAssertEqual(Monitor.recoveryDelay(snapshot: .visible, complete: true, failures: 0), 0.5,
+                       "Recover from a silently dropped dismissal notification.")
+        XCTAssertEqual(Monitor.recoveryDelay(snapshot: .unavailable, complete: false, failures: 0), 0.5)
+        XCTAssertEqual(Monitor.recoveryDelay(snapshot: .unavailable, complete: true, failures: 20), 8)
+        var state = Monitor.State()
+        state.update(.unavailable, scanStartedAt: 1)
+        XCTAssertEqual(state.route, .consume, "Avoid starting native Dictation on an AX error.")
+        state.update(.hidden, scanStartedAt: 2)
+        XCTAssertEqual(state.route, .typeWhisper, "A fresh verified snapshot restores dictation.")
+    }
+
+    @MainActor
+    func testSiriToggleDefersShortPressUntilRelease() async throws {
+        let service = microphoneKeyService()
+        service.microphoneKeyHoldForSiri = true
+        defer { service.suspendMonitoring() }
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        var transitions: [String] = []
+        service.onDictationStart = { _ in transitions.append("start") }
+        service.onDictationStop = { transitions.append("stop") }
+        for previous in [[], ["start"]] {
+            let press = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [.maskSecondaryFn])
+            XCTAssertTrue(service.processEventForTesting(press, source: .eventTap))
+            await drainMicrophoneKeyActions()
+            XCTAssertEqual(transitions, previous, "The down event must not start or stop dictation.")
+            let release = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [])
+            XCTAssertTrue(service.processEventForTesting(release, source: .eventTap))
+            await drainMicrophoneKeyActions()
+        }
+        XCTAssertEqual(transitions, ["start", "stop"])
+    }
+
+    @MainActor
+    func testSiriToggleThresholdUsesEventTimesEvenIfTheMainQueueWasBusy() async throws {
+        for (elapsed, expected) in [(UInt64(499_000_000), ["start"]), (500_000_000, ["siri"]), (501_000_000, ["siri"])] {
+            let service = microphoneKeyService()
+            defer { service.suspendMonitoring() }
+            service.microphoneKeyHoldForSiri = true
+            service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+            // An unposted event isn't physically down; the key-up must settle the choice.
+            service.keyStateProvider = { _ in false }
+            var actions: [String] = []
+            service.onDictationStart = { _ in actions.append("start") }
+            service.onDictationStop = { actions.append("stop") }
+            service.onMicrophoneKeySiriHold = { actions.append("siri") }
+            let end = HotkeyService.requestTimestamp()
+            let down = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [], timestamp: end - elapsed)
+            let up = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [], timestamp: end)
+            XCTAssertTrue(service.processEventForTesting(down, source: .eventTap))
+            XCTAssertTrue(service.processEventForTesting(up, source: .eventTap))
+            await drainMicrophoneKeyActions()
+            XCTAssertEqual(actions, expected)
+        }
+    }
+
+    @MainActor
+    func testSiriToggleHoldFiresWhileHeldOnlyOnceWithoutRecording() async throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        service.microphoneKeyHoldForSiri = true
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        // A suppressed virtual key need not appear in the system key-state bitmap.
+        service.keyStateProvider = { _ in false }
+        var actions: [String] = []
+        let requested = expectation(description: "Siri request while the key is still held (mock)")
+        service.onMicrophoneKeySiriHold = { actions.append("siri"); requested.fulfill() }
+        service.onDictationStart = { _ in actions.append("start") }
+        service.onDictationStop = { actions.append("stop") }
+        let down = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [.maskSecondaryFn])
+        XCTAssertTrue(service.processEventForTesting(down, source: .eventTap))
+        let repeated = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [], isRepeat: true)
+        XCTAssertTrue(service.processEventForTesting(repeated, source: .eventTap))
+        await fulfillment(of: [requested], timeout: 3)
+        let up = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [])
+        XCTAssertTrue(service.processEventForTesting(up, source: .eventTap))
+        XCTAssertFalse(service.processEventForTesting(up, source: .monitor))
+        await drainMicrophoneKeyActions()
+        XCTAssertEqual(actions, ["siri"])
+        XCTAssertNil(service.currentMode)
+    }
+
+    @MainActor
+    func testSiriToggleDoesNotTreatAQueuedShortReleaseAsAHold() async throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        service.microphoneKeyHoldForSiri = true
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        let began = HotkeyService.requestTimestamp() - 650_000_000
+        let down = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [], timestamp: began)
+        let up = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [], timestamp: began + 60_000_000)
+        var actions: [String] = []
+        service.onMicrophoneKeySiriHold = { actions.append("siri") }
+        service.onDictationStart = { _ in actions.append("start") }
+        XCTAssertTrue(service.processEventForTesting(down, source: .eventTap))
+        // The tap has already seen the release but the main queue has not decided it yet.
+        service.observePendingMicrophoneEventForTesting(up)
+        try await Task.sleep(nanoseconds: 20_000_000)
+        XCTAssertTrue(actions.isEmpty)
+        XCTAssertTrue(service.processEventForTesting(up, source: .eventTap))
+        await drainMicrophoneKeyActions()
+        XCTAssertEqual(actions, ["start"])
+    }
+
+    @MainActor
+    func testSiriToggleHoldDuringRecordingNeitherAsksSiriNorStopsDictation() async throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        service.microphoneKeyHoldForSiri = true
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        service.keyStateProvider = { _ in false }
+        var actions: [String] = []
+        service.onMicrophoneKeySiriHold = { actions.append("siri") }
+        service.onDictationStart = { _ in actions.append("start") }
+        service.onDictationStop = { actions.append("stop") }
+        for duration in [UInt64(30_000_000), 600_000_000, 30_000_000] {
+            let end = HotkeyService.requestTimestamp()
+            XCTAssertTrue(service.processEventForTesting(
+                try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [], timestamp: end - duration), source: .eventTap))
+            XCTAssertTrue(service.processEventForTesting(
+                try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [], timestamp: end), source: .eventTap))
+            await drainMicrophoneKeyActions()
+            if duration > HotkeyService.microphoneSiriHoldNanoseconds {
+                XCTAssertEqual(service.currentMode, .toggle)
+                XCTAssertEqual(actions, ["start"])
+            }
+        }
+        XCTAssertEqual(actions, ["start", "stop"])
+    }
+
+    @MainActor
+    func testSiriToggleCancelsInterruptedAndUnownedGestures() async throws {
+        for interruption in ["pause", "recovery", "suspend", "secure", "fallback", "session", "chord", "disable"] {
+            let service = microphoneKeyService()
+            defer { service.suspendMonitoring(); service.dictationHotkeysPaused = false }
+            service.microphoneKeyHoldForSiri = true
+            service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+            let down = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [], timestamp: HotkeyService.requestTimestamp() - 600_000_000)
+            let up = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [])
+            var actions = 0
+            service.onMicrophoneKeySiriHold = { actions += 1 }
+            service.onDictationStart = { _ in actions += 1 }
+            service.keyStateProvider = { _ in false }
+            XCTAssertTrue(service.processEventForTesting(down, source: .eventTap))
+            switch interruption {
+            case "pause": service.dictationHotkeysPaused = true
+            case "recovery": service.resyncHotkeyStateAfterEventTapRecoveryForTesting()
+            case "suspend": service.suspendMonitoring()
+            case "secure": service.secureInputEnabledProvider = { true }
+            case "session": service.invalidateMicrophoneSiriGestureForSessionChange()
+            case "chord":
+                _ = service.processEventForTesting(try makeKeyboardEvent(keyCode: 0x60, keyDown: true, flags: [.maskSecondaryFn]), source: .eventTap)
+            case "disable": service.microphoneKeyHoldForSiri = false
+            default: break
+            }
+            _ = service.processEventForTesting(up, source: interruption == "fallback" ? .monitor : .eventTap)
+            await drainMicrophoneKeyActions()
+            XCTAssertEqual(actions, 0, interruption)
+        }
+    }
+
+    @MainActor
+    func testSiriToggleWaitsForOutputButInvokesExactlyOnceWhileStillHeld() async throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        service.microphoneKeyHoldForSiri = true
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        var readiness: HotkeyService.MicrophoneSiriReadiness = .waitingForOutput
+        service.microphoneSiriReadiness = { readiness }
+        var actions: [String] = []
+        service.onMicrophoneKeySiriHold = { actions.append("siri") }
+        service.onDictationStart = { _ in actions.append("start") }
+        service.onDictationStop = { actions.append("stop") }
+
+        let down = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [],
+                                         timestamp: HotkeyService.requestTimestamp() - 600_000_000)
+        XCTAssertTrue(service.processEventForTesting(down, source: .eventTap))
+        try await Task.sleep(for: .milliseconds(50))
+        await drainMicrophoneKeyActions()
+        XCTAssertTrue(actions.isEmpty, "A long hold during output cannot take focus.")
+        service.resumePendingMicrophoneSiriHoldIfReady()
+        XCTAssertTrue(actions.isEmpty, "A retry before delivery settles cannot take focus either.")
+
+        readiness = .ready
+        service.resumePendingMicrophoneSiriHoldIfReady()
+        service.resumePendingMicrophoneSiriHoldIfReady()
+        await drainMicrophoneKeyActions()
+        XCTAssertEqual(actions, ["siri"])
+        let repeated = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [], isRepeat: true)
+        XCTAssertTrue(service.processEventForTesting(repeated, source: .eventTap))
+        let up = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [])
+        XCTAssertTrue(service.processEventForTesting(up, source: .eventTap))
+        service.resumePendingMicrophoneSiriHoldIfReady()
+        await drainMicrophoneKeyActions()
+        XCTAssertEqual(actions, ["siri"], "Neither another retry nor key-up may fire again or toggle dictation.")
+        XCTAssertNil(service.currentMode)
+    }
+
+    @MainActor
+    func testSiriTogglePendingOutputHoldCannotFireAfterReleaseOrOtherInterruption() async throws {
+        for interruption in ["release", "raw-release", "raw-new-press", "real-return", "modifier", "session", "next-dictation", "pause", "disable", "fallback"] {
+            let service = microphoneKeyService()
+            defer { service.suspendMonitoring(); service.dictationHotkeysPaused = false }
+            service.microphoneKeyHoldForSiri = true
+            service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+            var readiness: HotkeyService.MicrophoneSiriReadiness = .waitingForOutput
+            service.microphoneSiriReadiness = { readiness }
+            var actions: [String] = []
+            service.onMicrophoneKeySiriHold = { actions.append("siri") }
+            service.onDictationStart = { _ in actions.append("start") }
+            let down = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [],
+                                             timestamp: HotkeyService.requestTimestamp() - 600_000_000)
+            XCTAssertTrue(service.processEventForTesting(down, source: .eventTap))
+            try await Task.sleep(for: .milliseconds(50))
+            await drainMicrophoneKeyActions()
+            XCTAssertTrue(actions.isEmpty, interruption)
+            let up = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [])
+            switch interruption {
+            case "raw-release": service.observePendingMicrophoneEventForTesting(up)
+            case "raw-new-press":
+                service.observePendingMicrophoneEventForTesting(up)
+                service.observePendingMicrophoneEventForTesting(try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: []))
+            case "real-return":
+                _ = service.processEventForTesting(try makeKeyboardEvent(keyCode: 0x24, keyDown: true, flags: []), source: .eventTap)
+            case "modifier":
+                _ = service.processEventForTesting(try makeFlagsChangedEvent(keyCode: 0x37, modifierFlags: [.command]), source: .eventTap)
+            case "session": service.invalidateMicrophoneSiriGestureForSessionChange()
+            case "next-dictation": service.abandonMicrophoneSiriOutputHold()
+            case "pause": service.dictationHotkeysPaused = true
+            case "disable": service.microphoneKeyHoldForSiri = false
+            case "fallback": _ = service.processEventForTesting(up, source: .monitor)
+            default: _ = service.processEventForTesting(up, source: .eventTap)
+            }
+            readiness = .ready
+            service.resumePendingMicrophoneSiriHoldIfReady()
+            await drainMicrophoneKeyActions()
+            XCTAssertTrue(actions.isEmpty, "A stale intent must not fire once output is safe: \(interruption)")
+            if interruption != "release" && interruption != "fallback" {
+                _ = service.processEventForTesting(up, source: .eventTap)
+            }
+            await drainMicrophoneKeyActions()
+            XCTAssertTrue(actions.isEmpty, interruption)
+        }
+    }
+
+    @MainActor
+    func testSiriToggleBlockedHoldCannotBecomeADeferredRequestAfterRecordingEnds() async throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        service.microphoneKeyHoldForSiri = true
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        var readiness: HotkeyService.MicrophoneSiriReadiness = .blocked
+        service.microphoneSiriReadiness = { readiness }
+        var actions: [String] = []
+        service.onMicrophoneKeySiriHold = { actions.append("siri") }
+        service.onDictationStart = { _ in actions.append("start") }
+        let down = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [],
+                                         timestamp: HotkeyService.requestTimestamp() - 600_000_000)
+        XCTAssertTrue(service.processEventForTesting(down, source: .eventTap))
+        try await Task.sleep(for: .milliseconds(50))
+        await drainMicrophoneKeyActions()
+        readiness = .ready
+        service.resumePendingMicrophoneSiriHoldIfReady()
+        _ = service.processEventForTesting(try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: []), source: .eventTap)
+        await drainMicrophoneKeyActions()
+        XCTAssertEqual(actions, [])
+
+        // A new physical short press is not contaminated by the cancelled long press.
+        XCTAssertTrue(service.processEventForTesting(try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: []), source: .eventTap))
+        XCTAssertTrue(service.processEventForTesting(try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: []), source: .eventTap))
+        await drainMicrophoneKeyActions()
+        XCTAssertEqual(actions, ["start"])
+    }
+
+    @MainActor
+    func testSiriToggleHoldThatBeginsWhileBlockedCannotInvokeWhenCaptureStopsBeforeThreshold() async throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        service.microphoneKeyHoldForSiri = true
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        var readiness: HotkeyService.MicrophoneSiriReadiness = .blocked
+        service.microphoneSiriReadiness = { readiness }
+        var actions: [String] = []
+        service.onMicrophoneKeySiriHold = { actions.append("siri") }
+        service.onDictationStart = { _ in actions.append("start") }
+        let end = HotkeyService.requestTimestamp()
+        _ = service.processEventForTesting(try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [],
+                                                                timestamp: end - 600_000_000), source: .eventTap)
+        // The key was initially pressed during a blocked capture. Becoming safe before
+        // the timer has run does not convert it into a new Siri request.
+        readiness = .ready
+        try await Task.sleep(for: .milliseconds(50))
+        _ = service.processEventForTesting(try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: []), source: .eventTap)
+        await drainMicrophoneKeyActions()
+        XCTAssertEqual(actions, [])
+    }
+
+    @MainActor
+    func testSiriToggleQueuedLongReleaseWhileOutputPendingDoesNotDeferSiri() async throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        service.microphoneKeyHoldForSiri = true
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        var readiness: HotkeyService.MicrophoneSiriReadiness = .waitingForOutput
+        service.microphoneSiriReadiness = { readiness }
+        var actions: [String] = []
+        service.onMicrophoneKeySiriHold = { actions.append("siri") }
+        service.onDictationStart = { _ in actions.append("start") }
+        let end = HotkeyService.requestTimestamp()
+        _ = service.processEventForTesting(try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [],
+                                                                timestamp: end - 600_000_000), source: .eventTap)
+        _ = service.processEventForTesting(try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [],
+                                                                timestamp: end), source: .eventTap)
+        await drainMicrophoneKeyActions()
+        readiness = .ready
+        service.resumePendingMicrophoneSiriHoldIfReady()
+        await drainMicrophoneKeyActions()
+        XCTAssertEqual(actions, [])
+    }
+
+    @MainActor
+    func testSiriToggleSyntheticReturnDoesNotCancelHoldButPhysicalReturnDoes() async throws {
+        for synthetic in [true, false] {
+            let service = microphoneKeyService()
+            defer { service.suspendMonitoring() }
+            service.microphoneKeyHoldForSiri = true
+            service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+            var actions: [String] = []
+            service.onMicrophoneKeySiriHold = { actions.append("siri") }
+            service.onDictationStart = { _ in actions.append("start") }
+            let end = HotkeyService.requestTimestamp()
+            let press = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true,
+                                              flags: [], timestamp: end - 600_000_000)
+            XCTAssertTrue(service.processEventForTesting(press, source: .eventTap))
+            for keyDown in [true, false] {
+                let cgEvent = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 0x24, keyDown: keyDown))
+                cgEvent.timestamp = end
+                cgEvent.flags = []
+                if synthetic {
+                    cgEvent.setIntegerValueField(.eventSourceUserData, value: TextInsertionService.simulatedReturnEventMarker)
+                }
+                let event = try XCTUnwrap(NSEvent(cgEvent: cgEvent))
+                XCTAssertFalse(service.processEventForTesting(event, source: .eventTap))
+            }
+            let release = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [], timestamp: end)
+            _ = service.processEventForTesting(release, source: .eventTap)
+            await drainMicrophoneKeyActions()
+            XCTAssertEqual(actions, synthetic ? ["siri"] : [],
+                           "Only a real Return should interrupt the hold.")
+        }
+    }
+
+    @MainActor
+    func testSiriToggleDoesNotChangeOtherModesOrStealF5() async throws {
+        for mode: HotkeySlotType? in [nil, .hybrid, .pushToTalk, .toggle] {
+            let service = microphoneKeyService()
+            defer { service.suspendMonitoring() }
+            service.microphoneSiriPanelRoute = { .visible }
+            service.microphoneKeyHoldForSiri = true
+            if let mode { service.setHotkeyForTesting(.microphoneKey, for: mode) }
+            var siriCount = 0
+            service.onMicrophoneKeySiriHold = { siriCount += 1 }
+            for pressed in [true, false] {
+                XCTAssertFalse(service.processEventForTesting(
+                    try makeKeyboardEvent(keyCode: 0x60, keyDown: pressed, flags: [.maskSecondaryFn]), source: .eventTap))
+            }
+            if mode != .toggle {
+                let down = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [])
+                XCTAssertEqual(service.processEventForTesting(down, source: .eventTap), mode != nil)
+                await drainMicrophoneKeyActions()
+                XCTAssertEqual(service.currentMode, mode == nil ? nil : .pushToTalk)
+                let up = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [])
+                _ = service.processEventForTesting(up, source: .eventTap)
+                await drainMicrophoneKeyActions()
+            }
+            XCTAssertEqual(siriCount, 0)
+        }
+    }
+
+    func testSiriMenuButtonRequiresAnExactSystemHostItem() {
+        let canonical = "/System/Library/CoreServices/SystemUIServer.app"
+        XCTAssertTrue(SiriMenuButton.isSystemHost(id: "com.apple.systemuiserver", path: canonical))
+        XCTAssertFalse(SiriMenuButton.isSystemHost(id: "com.apple.systemuiserver", path: "/Applications/SystemUIServer.app"))
+        XCTAssertFalse(SiriMenuButton.isSystemHost(id: "example.fake", path: canonical))
+        XCTAssertTrue(SiriMenuButton.isSiriProcess(id: "com.apple.Siri", path: "/System/Library/CoreServices/Siri.app"))
+        XCTAssertFalse(SiriMenuButton.isSiriProcess(id: "com.apple.Siri", path: "/Applications/Siri.app"))
+        XCTAssertTrue(SiriMenuButton.matchesMenuItem(role: "AXMenuBarItem", title: nil, description: "Siri", actions: ["AXPress"]))
+        XCTAssertFalse(SiriMenuButton.matchesMenuItem(role: "AXButton", title: "Siri", description: nil, actions: ["AXPress"]))
+        XCTAssertFalse(SiriMenuButton.matchesMenuItem(role: "AXMenuBarItem", title: "Siri Shortcuts", description: nil, actions: ["AXPress"]))
+        XCTAssertFalse(SiriMenuButton.matchesMenuItem(role: "AXMenuBarItem", title: "Siri", description: nil, actions: []))
     }
 
     @MainActor
@@ -29595,12 +31144,12 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         keyCode: UInt16,
         keyDown: Bool,
         flags: CGEventFlags = [.maskControl, .maskAlternate, .maskShift, .maskCommand],
-        isRepeat: Bool = false
+        isRepeat: Bool = false, timestamp: UInt64? = nil
     ) throws -> NSEvent {
         let event = try XCTUnwrap(
             CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(keyCode), keyDown: keyDown)
         )
-        event.timestamp = DispatchTime.now().uptimeNanoseconds
+        event.timestamp = timestamp ?? DispatchTime.now().uptimeNanoseconds
         event.flags = flags
         event.setIntegerValueField(.keyboardEventAutorepeat, value: isRepeat ? 1 : 0)
         return try XCTUnwrap(NSEvent(cgEvent: event))

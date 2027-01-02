@@ -24,6 +24,7 @@ enum UserDefaultsKeys {
     /// Bundle identifiers of terminals the user added to the built-in ones (#1974).
     static let terminalAppBundleIdentifiers = "terminalAppBundleIdentifiers"
     static let mediaPauseEnabled = "mediaPauseEnabled"
+    static let microphoneKeyHoldForSiri = "microphoneKeyHoldForSiri"
     static let dictationHotkeysPaused = "dictationHotkeysPaused"
     static let toggleDictationSilenceStopEnabled = "toggleDictationSilenceStopEnabled"
     static let toggleDictationSilenceStopDuration = "toggleDictationSilenceStopDuration"

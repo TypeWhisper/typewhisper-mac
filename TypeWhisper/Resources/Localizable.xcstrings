@@ -44005,6 +44005,142 @@
         }
       }
     },
+    "Hold for Siri (experimental)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Öffnen von Siri gedrückt halten (experimentell)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "長押しでSiriを開く（実験的機能）"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "长按打开 Siri（实验性功能）"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantener pulsada para abrir Siri (experimental)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удерживать для вызова Siri (экспериментально)"
+          }
+        }
+      }
+    },
+    "Tap and release to start or stop TypeWhisper. Hold for half a second when idle to open Siri. Dismiss Siri using its normal controls or click outside before dictating again. If TypeWhisper cannot confirm Siri has closed, the microphone key is ignored. Siri must be on and its icon visible in the menu bar." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drücke die Taste kurz und lass sie los, um die Aufnahme in TypeWhisper zu starten oder zu stoppen. Halte die Taste im Leerlauf eine halbe Sekunde lang gedrückt, um Siri zu öffnen. Schließe Siri über die normalen Bedienelemente oder klicke außerhalb, bevor du erneut diktierst. Kann TypeWhisper nicht bestätigen, dass Siri geschlossen ist, wird die Mikrofontaste ignoriert. Siri muss aktiviert und ihr Symbol in der Menüleiste sichtbar sein."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーを短く押して放すと、TypeWhisperの録音を開始または停止します。待機中に0.5秒長押しするとSiriが開きます。再び音声入力する前に、通常の操作でSiriを閉じるか、ウインドウの外側をクリックしてください。TypeWhisperがSiriの終了を確認できない場合、マイクキーは無視されます。Siriをオンにし、メニューバーにSiriのアイコンを表示してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短按并松开可开始或停止 TypeWhisper 录音。空闲时长按半秒可打开 Siri。再次听写前，请使用常规控件关闭 Siri 或点击窗口外部。如果 TypeWhisper 无法确认 Siri 已关闭，麦克风键将不起作用。请先启用 Siri，并在菜单栏中显示其图标。"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pulsa y suelta la tecla para iniciar o detener el dictado en TypeWhisper. Cuando no haya ninguna grabación en curso, mantenla pulsada medio segundo para abrir Siri. Antes de volver a dictar, cierra Siri con sus controles habituales o haz clic fuera. Si TypeWhisper no puede confirmar que Siri se ha cerrado, la tecla del micrófono se ignora. Activa Siri y muestra su icono en la barra de menús."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Коротко нажмите и отпустите клавишу, чтобы начать или остановить диктовку в TypeWhisper. Когда диктовка не идёт, удерживайте клавишу полсекунды, чтобы открыть Siri. Перед следующей диктовкой закройте Siri обычным способом или нажмите за пределами её окна. Если TypeWhisper не может подтвердить, что Siri закрыта, клавиша микрофона не сработает. Для этого включите Siri и добавьте её значок в строку меню."
+          }
+        }
+      }
+    },
+    "If the microphone key does not respond, allow Input Monitoring for TypeWhisper in System Settings and restart TypeWhisper." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn die Mikrofontaste nicht reagiert, erlaube die Eingabeüberwachung für TypeWhisper in den Systemeinstellungen und starte TypeWhisper neu."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si la tecla del micrófono no responde, permite la monitorización de entrada de TypeWhisper en Ajustes del Sistema y reinicia TypeWhisper."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マイクキーが反応しない場合は、システム設定でTypeWhisperの入力監視を許可し、TypeWhisperを再起動してください。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если клавиша микрофона не реагирует, разрешите TypeWhisper доступ к мониторингу ввода в Системных настройках и перезапустите TypeWhisper."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果麦克风键没有响应，请在系统设置中允许 TypeWhisper 的输入监控权限，然后重新启动 TypeWhisper。"
+          }
+        }
+      }
+    },
+    "Siri status is unavailable. Check Accessibility access or turn off Hold for Siri to use the microphone key for TypeWhisper only." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Siri-Status ist nicht verfügbar. Prüfe den Zugriff auf die Bedienungshilfen oder deaktiviere „Für Siri halten“, um die Mikrofontaste nur für TypeWhisper zu verwenden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El estado de Siri no está disponible. Comprueba el acceso de accesibilidad o desactiva Mantener pulsada para Siri para usar la tecla del micrófono solo con TypeWhisper."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siriの状態を確認できません。アクセシビリティのアクセスを確認するか、Siriの長押しをオフにすると、マイクキーをTypeWhisper専用にできます。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось определить состояние Siri. Проверьте доступ в разделе «Универсальный доступ» или отключите удержание для Siri, чтобы использовать клавишу микрофона только для TypeWhisper."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法确定 Siri 的状态。请检查辅助功能权限，或关闭长按启动 Siri，以便仅将麦克风键用于 TypeWhisper。"
+          }
+        }
+      }
+    },
     "The microphone key requires Accessibility access." : {
       "localizations" : {
         "de" : {
