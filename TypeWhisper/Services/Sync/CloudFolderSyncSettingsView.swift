@@ -1033,7 +1033,7 @@ final class CloudFolderSyncController: ObservableObject {
     private let syncCache = CloudFolderSyncCache()
     private(set) var initialSyncTask: Task<Void, Never>?
 
-    private static let automaticPollInterval: Duration = .seconds(30)
+    private let automaticPollInterval: Duration
 
     @Published private(set) var mode: PremiumSyncMode
     @Published private(set) var selectedFolderURL: URL?
@@ -1086,7 +1086,8 @@ final class CloudFolderSyncController: ObservableObject {
         historySyncPreferences: HistorySyncPreferences? = nil,
         defaults: UserDefaults = .standard,
         automaticICloudBridge: any PremiumICloudBridging = PremiumICloudBridgeFactory.makeDefault(),
-        automaticICloudAvailable: Bool? = nil
+        automaticICloudAvailable: Bool? = nil,
+        automaticPollInterval: Duration = .seconds(30)
     ) {
         self.premiumAccountService = premiumAccountService
         self.syncStore = syncStore
@@ -1095,6 +1096,7 @@ final class CloudFolderSyncController: ObservableObject {
         self.defaults = defaults
         self.automaticICloudBridge = automaticICloudBridge
         self.automaticICloudAvailableOverride = automaticICloudAvailable
+        self.automaticPollInterval = automaticPollInterval
         #if !APPSTORE
         let isAutomaticICloudAvailable = automaticICloudAvailable
             ?? (TypeWhisperBuildCapabilities.iCloudSyncEnabled && automaticICloudBridge.isAvailable)
@@ -1116,7 +1118,7 @@ final class CloudFolderSyncController: ObservableObject {
         restoreSelectedFolder()
         if mode == .automaticICloud { provider = .iCloudDrive }
         installLocalChangeObserver()
-        updateICloudObservation()
+        updateChangePolling()
         #if APPSTORE
         // Offer automatic iCloud once the user signs in to iCloud while TypeWhisper runs,
         // and resume a chosen automatic iCloud sync.
@@ -1175,7 +1177,7 @@ final class CloudFolderSyncController: ObservableObject {
             syncStore.removeLocalChangeObserver(localChangeObserverId)
             self.localChangeObserverId = nil
         }
-        stopICloudObservation()
+        stopChangePolling()
     }
 
     func chooseFolder() {
@@ -1210,7 +1212,7 @@ final class CloudFolderSyncController: ObservableObject {
             devices = []
             deviceCount = 0
         }
-        updateICloudObservation()
+        updateChangePolling()
         lastSyncDate = state(for: newMode)?.lastSyncAt
         if isConfigured { await syncNow() }
     }
@@ -1249,6 +1251,7 @@ final class CloudFolderSyncController: ObservableObject {
         if mode == .cloudFolder {
             mode = .off
             defaults.set(mode.rawValue, forKey: Keys.mode)
+            updateChangePolling()
         }
     }
 
@@ -1437,6 +1440,7 @@ final class CloudFolderSyncController: ObservableObject {
         defaults.set(mode.rawValue, forKey: Keys.mode)
         provider = CloudFolderSyncProvider.detect(folderURL: url)
         saveDefault(bookmark, forKey: Keys.folderBookmark, legacyKey: Keys.legacyFolderBookmark)
+        updateChangePolling()
         await syncNow()
     }
 
@@ -1496,20 +1500,26 @@ final class CloudFolderSyncController: ObservableObject {
     #if APPSTORE
     private func handleUbiquityIdentityChange() {
         objectWillChange.send()
-        updateICloudObservation()
+        updateChangePolling()
         guard mode == .automaticICloud, automaticICloudAvailable else { return }
         errorMessage = nil
         Task { await syncNow() }
     }
     #endif
 
-    private func updateICloudObservation() {
-        stopICloudObservation()
-        guard mode == .automaticICloud, automaticICloudBridge.isAvailable else { return }
-        automaticPollTask = Task { [weak self] in
+    /// Neither iCloud nor the app that fills a chosen folder tells when another device
+    /// changed something, so TypeWhisper looks regularly while it runs.
+    private func updateChangePolling() {
+        stopChangePolling()
+        switch mode {
+        case .off: return
+        case .automaticICloud: guard automaticICloudBridge.isAvailable else { return }
+        case .cloudFolder: guard selectedFolderURL != nil else { return }
+        }
+        automaticPollTask = Task { [weak self, automaticPollInterval] in
             while !Task.isCancelled {
                 do {
-                    try await Task.sleep(for: Self.automaticPollInterval)
+                    try await Task.sleep(for: automaticPollInterval)
                     try Task.checkCancellation()
                     guard let self else { return }
                     await self.automaticPollTick()
@@ -1524,7 +1534,7 @@ final class CloudFolderSyncController: ObservableObject {
 
     /// Checks for remote changes; a full sync only runs when the package or local data changed.
     func automaticPollTick() async {
-        guard mode == .automaticICloud, canUseSync, !isSyncing else { return }
+        guard isConfigured, canUseSync, !isSyncing else { return }
         await syncIfNeeded()
     }
 
@@ -1618,7 +1628,7 @@ final class CloudFolderSyncController: ObservableObject {
         return false
     }
 
-    private func stopICloudObservation() {
+    private func stopChangePolling() {
         automaticPollTask?.cancel()
         automaticPollTask = nil
     }
@@ -1790,7 +1800,7 @@ final class CloudFolderSyncController: ObservableObject {
     func prepareScreenshotFixture(hasPremiumAccess: Bool) {
         scheduledSyncTask?.cancel()
         scheduledSyncTask = nil
-        stopICloudObservation()
+        stopChangePolling()
         selectedFolderURL = nil
         mode = hasPremiumAccess ? .automaticICloud : .off
         provider = hasPremiumAccess ? .iCloudDrive : .custom
@@ -1836,7 +1846,7 @@ final class CloudFolderSyncController: ObservableObject {
         errorMessage = nil
         scheduledSyncTask?.cancel()
         scheduledSyncTask = nil
-        stopICloudObservation()
+        stopChangePolling()
         synchronizedPackage = nil
         mode = .off
         defaults.set(mode.rawValue, forKey: Keys.mode)
