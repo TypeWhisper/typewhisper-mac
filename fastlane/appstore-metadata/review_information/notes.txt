@@ -8,7 +8,7 @@ Basic dictation:
 3. Open TextEdit, press Shift-Cmd-Space, speak, then press Shift-Cmd-Space again. The transcription is copied to the clipboard. Paste it with Cmd-V.
 
 Optional permissions:
-- Accessibility: not used as of 1.9.1. TypeWhisper posts no keyboard events and makes no Accessibility API calls.
+- Accessibility: not used as of 1.9.3. TypeWhisper posts no keyboard events and makes no Accessibility API calls.
 - Input Monitoring: optional, listen-only. For Fn, modifier-only, double-tap and mouse-button shortcuts, for Esc in other apps, and for direct insertion shortcuts outside text fields.
 - Screen Recording: only to capture system audio (Recorder, Live Subtitles) and for workflows with "Use screen context", which reads the front window's text.
 - Calendars: only for the optional meeting reminders and automatic meeting recording.
