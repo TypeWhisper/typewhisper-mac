@@ -225,6 +225,8 @@ enum UserDefaultsKeys {
     static let liveSubtitlesSpokenLanguage = "liveSubtitlesSpokenLanguage"
     /// Engine id for subtitles; absent for the default engine.
     static let liveSubtitlesEngine = "liveSubtitlesEngine"
+    static let liveSubtitlesTextSize = "liveSubtitlesTextSize"
+    static let liveSubtitlesHighContrast = "liveSubtitlesHighContrast"
     static let liveSubtitlesShowOriginal = "liveSubtitlesShowOriginal"
     /// Bottom-left corner of the subtitle bar, as `NSStringFromPoint`.
     static let liveSubtitlesPanelOrigin = "liveSubtitlesPanelOrigin"

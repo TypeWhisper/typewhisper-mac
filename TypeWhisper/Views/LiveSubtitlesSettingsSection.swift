@@ -112,6 +112,12 @@ struct LiveSubtitlesSettingsSection: View {
                     .foregroundStyle(.secondary)
             }
 
+            Picker(String(localized: "liveSubtitles.textSize"), selection: $service.textSize) {
+                ForEach(LiveSubtitlesTextSize.allCases, id: \.self) { size in
+                    Text(size.title).tag(size)
+                }
+            }
+            Toggle(String(localized: "liveSubtitles.highContrast"), isOn: $service.highContrast)
             Toggle(String(localized: "liveSubtitles.showOriginal"), isOn: $service.showsOriginal)
         }
     }
