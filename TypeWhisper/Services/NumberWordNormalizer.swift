@@ -733,8 +733,16 @@ enum NumberWordNormalizer {
     ) -> RunNumber? {
         let candidates = wordCandidates(startingAt: index, in: tokens)
         guard !candidates.isEmpty else { return nil }
-        let words = candidates.map {
+        var words = candidates.map {
             normalizedWord(at: $0.tokenIndex, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords)
+        }
+        var line = wordsOnLine(words, candidates, in: tokens)
+        if line.count < words.count {
+            // The next line can only end a range: "between one hundred and fifty dollars\nand two hundred dollars".
+            let next = line.count
+            words = words[next] == "and"
+                ? line + wordsOnLine(Array(words[next...]), Array(candidates[next...]), in: tokens)
+                : line
         }
 
         /// The value of the number, in words or digits, right behind a word, and what it counts.
@@ -772,7 +780,6 @@ enum NumberWordNormalizer {
             }
         }
 
-        var line = wordsOnLine(words, candidates, in: tokens)
         var parsed = wordParser.parse(line)
         if let number = parsed, number.isOrdinal, number.consumedWords > 1 {
             // "twenty first-class seats": "first" belongs to the word behind the hyphen.
