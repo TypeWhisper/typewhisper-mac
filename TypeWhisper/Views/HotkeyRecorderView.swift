@@ -22,6 +22,9 @@ struct HotkeyRecorderView: View {
     /// recorder validates against on save.
     var visualKeyboardExistingAssignment: ((UnifiedHotkey) -> String?)? = nil
 
+    /// Draft editors can check the pending configuration rather than the stored one.
+    var fnF5Conflict: ((UnifiedHotkey) -> Bool)? = nil
+    @State private var showFnF5Conflict = false
     @State private var isRecording = false
     @State private var showVisualKeyboard = false
     @State private var visualKeyboardSession = UUID()
@@ -56,7 +59,7 @@ struct HotkeyRecorderView: View {
                 existingAssignmentDescription: visualKeyboardExistingAssignment ?? Self.globalSlotAssignmentDescription(for:),
                 onSave: { newHotkey in
                     showVisualKeyboard = false
-                    onRecord(newHotkey)
+                    saveRecordedHotkey(newHotkey)
                 },
                 onClear: {
                     showVisualKeyboard = false
@@ -68,6 +71,16 @@ struct HotkeyRecorderView: View {
             )
             .id(visualKeyboardSession)
         }
+        .alert(HotkeyService.fnF5ConflictMessage, isPresented: $showFnF5Conflict) {
+            Button(String(localized: "OK")) {}
+        }
+    }
+
+    private func saveRecordedHotkey(_ candidate: UnifiedHotkey) {
+        let blocked = fnF5Conflict?(candidate) ?? ServiceContainer.shared.hotkeyService.fnF5Conflict(
+            adding: [candidate], replacing: hotkey.map { [$0] } ?? []
+        )
+        if blocked { showFnF5Conflict = true } else { onRecord(candidate) }
     }
 
     private var rowBody: some View {
@@ -451,6 +464,11 @@ struct HotkeyRecorderView: View {
 
             let relevantMask: NSEvent.ModifierFlags = [.command, .option, .control, .shift, .function]
 #if APPSTORE
+            // The sandbox cannot suppress Apple Dictation with a listen-only tap.
+            if event.keyCode == UnifiedHotkey.microphoneKeyCode {
+                cancelRecording()
+                return false
+            }
             // macOS sets the Fn flag on every F-key event. The App Store edition
             // registers these keys as Carbon hotkeys, which ignore it, so record
             // F13 as "F13" rather than "Fn F13".
@@ -486,7 +504,7 @@ struct HotkeyRecorderView: View {
         peakModifierKeyCodes = []
         removeMonitors()
         ServiceContainer.shared.hotkeyService.resumeMonitoring()
-        onRecord(hotkey)
+        saveRecordedHotkey(hotkey)
     }
 
     private func cancelRecording() {

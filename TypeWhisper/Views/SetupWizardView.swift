@@ -631,6 +631,14 @@ struct SetupWizardView: View {
                 }
             }
 
+            #if !APPSTORE
+            // Do not change existing shortcuts when the wizard is reopened.
+            let shortcuts = SetupWizardDefaultHotkey.triggerSlots.flatMap { dictation.hotkeys(for: $0) }
+            if shortcuts.isEmpty || shortcuts == [.microphoneKey] {
+                MicrophoneKeyPicker(setupMode: selectedHotkeyMode)
+            }
+            #endif
+
             if let hotkeyMessage {
                 Label(hotkeyMessage.text, systemImage: hotkeyMessage.systemImage)
                     .font(.caption)

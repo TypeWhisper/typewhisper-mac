@@ -335,6 +335,9 @@ final class DictationViewModel: ObservableObject {
 
     @Published var state: State = .idle {
         didSet {
+#if !APPSTORE
+            showingCompletedDictationFeedbackForSiri = false
+#endif
             if state != .inserting { hideIndicatorAfterInsertion = false }
             refreshCancellationAvailability()
             updateSubmitOnEnterAvailability()
@@ -747,6 +750,12 @@ final class DictationViewModel: ObservableObject {
     }
     private var pendingLiveFieldCapture: PendingLiveFieldCapture?
     private var pinnedInsertionTarget: TextInsertionService.PinnedInsertionTarget?
+#if !APPSTORE
+    private var showingCompletedDictationFeedbackForSiri = false
+    // A stop can hand off to transcription, or cancellation can overlap hardware
+    // cleanup. Finishing one task must not release another task's output target.
+    private var dictationFocusOwners = Set<UUID>()
+#endif
     private var isStopInFlight = false
     private var activeDictationSessionID: UUID?
     private var pendingHotkeyDictationStart: PendingHotkeyDictationStart?
@@ -1555,6 +1564,9 @@ final class DictationViewModel: ObservableObject {
     }
 
     private func beginDictationSession(id: UUID) {
+#if !APPSTORE
+        hotkeyService.abandonMicrophoneSiriOutputHold()
+#endif
         activeDictationSessionID = id
         storeDictationSession(DictationSessionSnapshot(id: id, status: .recording, transcription: nil, error: nil))
     }
@@ -1907,6 +1919,26 @@ final class DictationViewModel: ObservableObject {
         pinnedInsertionTarget = nil
     }
 
+    /// Reserve focus synchronously before scheduling a task. This also covers
+    /// early returns (empty speech, recovery, cancellation), not just inserted text.
+    private func dictationFocusTask(_ work: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+#if !APPSTORE
+        let owner = UUID()
+        dictationFocusOwners.insert(owner)
+        return Task { [weak self] in
+            defer {
+                if let self {
+                    dictationFocusOwners.remove(owner)
+                    if dictationFocusOwners.isEmpty { hotkeyService.resumePendingMicrophoneSiriHoldIfReady() }
+                }
+            }
+            await work()
+        }
+#else
+        return Task { await work() }
+#endif
+    }
+
     private func abortActiveRecordingImmediately(sessionMessage: String, preserveRecoveryAudio: Bool = false) {
         let pendingStartTask = recordingStartTask
         if pendingStartTask != nil {
@@ -1921,7 +1953,7 @@ final class DictationViewModel: ObservableObject {
         speechGate.cancel()
         stopRecordingTimer()
         let previousCleanup = recordingCleanupTask
-        recordingCleanupTask = Task {
+        recordingCleanupTask = dictationFocusTask { [self] in
             await previousCleanup?.value
             await pendingStartTask?.value
             _ = await audioRecordingService.stopRecording(
@@ -1998,6 +2030,73 @@ final class DictationViewModel: ObservableObject {
             self?.finishLatencyTrace(sessionID: sessionID)
         }
     }
+
+#if !APPSTORE
+    var microphoneSiriReadiness: HotkeyService.MicrophoneSiriReadiness {
+        guard recordingStartTask == nil, pendingHotkeyDictationStart == nil,
+              !isInsertingUndeliveredTranscript, !isProcessingStandaloneWorkflow,
+              !promptPaletteHandler.ownsKeyboardFocus, !recentTranscriptionPaletteHandler.ownsKeyboardFocus,
+              !lastDictationCorrectionPresenter.isEditorVisible
+        else { return .blocked }
+        switch state {
+        case .recording, .promptSelection, .promptProcessing, .error:
+            return .blocked
+        case .idle, .processing, .inserting:
+            break
+        }
+        // A held gesture may wait for our existing dictation output, never for a
+        // new recording or an unrelated operation that still needs keyboard focus.
+        if !dictationFocusOwners.isEmpty { return .waitingForOutput }
+        guard !audioRecordingService.isRecording, !textInsertionService.hasActiveInsertion else { return .blocked }
+        if state == .idle || showingCompletedDictationFeedbackForSiri || canDismissActionFeedback {
+            return .ready
+        }
+        return .blocked
+    }
+
+    var canAskSiriFromMicrophoneKey: Bool {
+        hotkeyService.canInvokeMicrophoneSiri && microphoneSiriReadiness == .ready
+    }
+
+    func configureMicrophoneKeySiri(
+        otherAudioIsIdle: @escaping @MainActor @Sendable () -> Bool,
+        activate: @escaping @MainActor @Sendable (@escaping @MainActor @Sendable () -> Bool) -> Void
+    ) {
+        hotkeyService.microphoneSiriReadiness = { [weak self] in
+            otherAudioIsIdle() ? self?.microphoneSiriReadiness ?? .blocked : .blocked
+        }
+        hotkeyService.onMicrophoneKeySiriHold = { [weak self] in
+            guard let self else { return }
+            let generation = self.hotkeyService.microphoneSiriGeneration
+            let gestureStart = self.hotkeyService.currentSiriRequestStartedAt
+            let pasteID = self.textInsertionService.latestPasteID
+            let captureGeneration = self.dictationRecordingGeneration
+            let waitsForPaste = self.textInsertionService.hasPasteAwaitingSafeFocus
+            let mustRemainHeld = self.hotkeyService.currentSiriRequestRequiresHold || waitsForPaste
+            let stillCurrent: @MainActor @Sendable () -> Bool = { [weak self] in
+                guard let self else { return false }
+                return self.hotkeyService.microphoneSiriGeneration == generation
+                    && self.hotkeyService.microphoneSiriInputUninterrupted(since: gestureStart)
+                    && self.dictationRecordingGeneration == captureGeneration && self.canAskSiriFromMicrophoneKey
+                    && self.textInsertionService.latestPasteID == pasteID
+                    && !self.textInsertionService.readablePasteFailed(since: gestureStart)
+                    && otherAudioIsIdle() && (!mustRemainHeld || self.hotkeyService.microphoneSiriKeyIsStillHeld)
+            }
+            let mayFocusSiri: @MainActor @Sendable () -> Bool = { [weak self] in
+                stillCurrent() && self?.textInsertionService.hasPasteAwaitingSafeFocus == false
+            }
+            if waitsForPaste {
+                Task { @MainActor [weak self] in
+                    guard let self, stillCurrent() else { return }
+                    do { try await self.textInsertionService.settlePendingPasteBeforeFocusChange(while: stillCurrent) } catch { return }
+                    if mayFocusSiri() { activate(mayFocusSiri) }
+                }
+            } else if mayFocusSiri() {
+                activate(mayFocusSiri)
+            }
+        }
+    }
+#endif
 
     private func setupBindings() {
         Publishers.CombineLatest3(
@@ -2313,7 +2412,7 @@ final class DictationViewModel: ObservableObject {
             let finalizationTask = stopFinalizationTask
             finalizationTask?.cancel()
             let previousCleanup = recordingCleanupTask
-            recordingCleanupTask = Task {
+            recordingCleanupTask = dictationFocusTask {
                 await previousCleanup?.value
                 await finalizationTask?.value
             }
@@ -3287,7 +3386,7 @@ final class DictationViewModel: ObservableObject {
                 accessibilityAnnouncementService.announceRecordingStopped()
             }
         }
-        stopFinalizationTask = Task { [weak self] in
+        stopFinalizationTask = dictationFocusTask { [weak self] in
             guard let self else { return }
             await finalizeStopDictation(
                 submitRequested: submitRequested,
@@ -3577,7 +3676,7 @@ final class DictationViewModel: ObservableObject {
             incrementalWorkflowPostProcessing?.cancel()
         }
         incrementalWorkflowPostProcessing = nil
-        transcriptionTask = Task {
+        transcriptionTask = dictationFocusTask { [self] in
             var didTransferAccessibilityObservationLease = false
             defer {
                 if !didTransferAccessibilityObservationLease {
@@ -4159,7 +4258,7 @@ final class DictationViewModel: ObservableObject {
                 )
 
                 hideIndicatorAfterInsertion = didInsertText && Self.loadIndicatorHideAfterInsertion()
-                state = .inserting
+                beginFinalDictationFeedback()
                 if actionFeedbackMessage != nil {
                     startActionFeedbackLifetime(duration: actionDisplayDuration)
                 } else {
@@ -4783,6 +4882,12 @@ final class DictationViewModel: ObservableObject {
     func clearHotkey(for slot: HotkeySlotType) { settingsHandler.clearHotkey(for: slot) }
     func reloadHotkeysFromDefaults() { settingsHandler.reloadHotkeysFromDefaults() }
     func isHotkeyAssigned(_ hotkey: UnifiedHotkey, excluding: HotkeySlotType) -> HotkeySlotType? { settingsHandler.isHotkeyAssigned(hotkey, excluding: excluding) }
+
+#if !APPSTORE
+    func setMicrophoneKeySlot(_ slot: HotkeySlotType?) {
+        if hotkeyService.setMicrophoneKeySlot(slot) { hotkeyLabelsVersion += 1 }
+    }
+#endif
 
     private static func loadHotkeyLabel(for slotType: HotkeySlotType) -> String {
         DictationSettingsHandler.loadHotkeyLabel(for: slotType)
@@ -6341,6 +6446,16 @@ final class DictationViewModel: ObservableObject {
         if shouldRemainPaused {
             indicatorFeedbackLifetime.setHovered(true)
         }
+    }
+
+    /// Only the successful dictation path reaches this boundary, after returning
+    /// from insertion/Auto Enter. Other uses of .inserting may still own focus.
+    func beginFinalDictationFeedback() {
+        state = .inserting
+#if !APPSTORE
+        showingCompletedDictationFeedbackForSiri = true
+        hotkeyService.resumePendingMicrophoneSiriHoldIfReady()
+#endif
     }
 
     /// A hotkey press queued while a dictation was processed starts once that dictation has

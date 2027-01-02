@@ -139,6 +139,7 @@ targets:
           - Resources/Info.plist
           - Resources/TypeWhisper.entitlements
           - Services/HTTPServer/APIHandlersTargetLanguageTests.swift
+          - Services/SiriMenuButton.swift
           # Polar license UI; Premium is sold through StoreKit (AppStore/Sources).
           - Views/LicenseSettingsView.swift
           - Views/PostUpdateLicensePromptView.swift

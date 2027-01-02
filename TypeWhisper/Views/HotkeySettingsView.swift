@@ -1,4 +1,5 @@
 import Combine
+import CoreGraphics
 import SwiftUI
 import TypeWhisperModuleKit
 
@@ -72,6 +73,10 @@ struct HotkeySettingsView: View {
                     title: String(localized: "Toggle"),
                     subtitle: String(localized: "Press to start, press again to stop.")
                 )
+
+                #if !APPSTORE
+                MicrophoneKeyPicker()
+                #endif
             }
 
                 #endif
@@ -188,6 +193,117 @@ struct HotkeySettingsView: View {
     }
 }
 
+#if !APPSTORE
+/// Only the direct edition can suppress the system's dictation action.
+struct MicrophoneKeyPicker: View {
+    @ObservedObject private var dictation = DictationViewModel.shared
+    @ObservedObject private var hotkeys = ServiceContainer.shared.hotkeyService
+    @ObservedObject private var siriPanel = SiriPanelMonitor.shared
+    /// During setup the mode cards already choose how recording works.
+    var setupMode: HotkeySlotType? = nil
+
+    var body: some View {
+        let selection = hotkeys.microphoneKeySlot
+        let conflict = hotkeys.microphoneKeyConflict
+        let needsPermission = dictation.needsAccessibilityPermission
+        let canAssign = !needsPermission && conflict == nil
+
+        VStack(alignment: .leading, spacing: SettingsLayoutMetrics.sectionSpacing) {
+            VStack(alignment: .leading, spacing: 4) {
+                Group {
+                    if let setupMode {
+                        Toggle(String(localized: "Use the microphone key"), isOn: Binding(
+                            get: { hotkeys.microphoneKeySlot != nil },
+                            set: { dictation.setMicrophoneKeySlot($0 ? setupMode : nil) }
+                        ))
+                        .onChange(of: setupMode) { previous, next in
+                            if hotkeys.microphoneKeySlot == previous {
+                                dictation.setMicrophoneKeySlot(next)
+                            }
+                        }
+                    } else {
+                        Picker(String(localized: "Microphone key"), selection: Binding(
+                            get: { hotkeys.microphoneKeySlot },
+                            set: { dictation.setMicrophoneKeySlot($0) }
+                        )) {
+                            Text(String(localized: "Off")).tag(nil as HotkeySlotType?)
+                            Group {
+                                Text(String(localized: "Hybrid")).tag(HotkeySlotType.hybrid as HotkeySlotType?)
+                                Text(String(localized: "Push-to-Talk")).tag(HotkeySlotType.pushToTalk as HotkeySlotType?)
+                                Text(String(localized: "Toggle")).tag(HotkeySlotType.toggle as HotkeySlotType?)
+                            }
+                            .disabled(!canAssign)
+                        }
+                        .pickerStyle(.menu)
+                    }
+                }
+                .disabled(hotkeys.currentMode != nil || (selection == nil && !canAssign))
+
+                if needsPermission {
+                    Text(String(localized: "The microphone key requires Accessibility access."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button(String(localized: "Grant Access")) { dictation.requestAccessibilityPermission() }
+                        .buttonStyle(.link)
+                } else {
+                    Text(hint(for: conflict))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            if selection == .toggle && !needsPermission {
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle(String(localized: "Hold for Siri (experimental)"), isOn: $hotkeys.microphoneKeyHoldForSiri)
+                        .disabled(hotkeys.currentMode != nil || conflict != nil)
+                    if hotkeys.microphoneKeyHoldForSiri {
+                        Text(String(localized: "Tap and release to start or stop TypeWhisper. Hold for half a second when idle to open Siri. Dismiss Siri using its normal controls or click outside before dictating again. If TypeWhisper cannot confirm Siri has closed, the microphone key is ignored. Siri must be on and its icon visible in the menu bar."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if hotkeys.siriKeyboardInputNeedsAttention {
+                            Text(String(localized: "If the microphone key does not respond, allow Input Monitoring for TypeWhisper in System Settings and restart TypeWhisper."))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if !hotkeys.siriInputMonitoringGranted {
+                                Button(String(localized: "Input Monitoring")) {
+                                    if !CGRequestListenEventAccess(),
+                                       let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {
+                                        NSWorkspace.shared.open(url)
+                                    }
+                                    hotkeys.updateSiriKeyboardAccessHint()
+                                }
+                                .buttonStyle(.link)
+                            }
+                        }
+                        if siriPanel.lastSnapshot == .unavailable {
+                            Label(String(localized: "Siri status is unavailable. Check Accessibility access or turn off Hold for Siri to use the microphone key for TypeWhisper only."), systemImage: "exclamationmark.triangle")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func hint(for conflict: HotkeyService.MicrophoneKeyConflict?) -> String {
+        switch conflict {
+        case .assigned:
+            String(localized: "The microphone key is assigned to another shortcut. Remove that assignment first.")
+        case .fn:
+            String(localized: "Remove the standalone Fn shortcut first so Fn + F5 stays available.")
+        case nil:
+            String(localized: "On supported keyboards, the microphone key starts TypeWhisper instead of Apple Dictation. With the default layout, Fn + this key still sends F5. Globe may also trigger this shortcut if set to Dictation.")
+        }
+    }
+}
+#endif
+
 /// The shortcuts of one module's hotkey action, recorded like those of a slot.
 private struct ModuleHotkeyActionRecorder: View {
     @ObservedObject private var dictation = DictationViewModel.shared
@@ -206,7 +322,8 @@ private struct ModuleHotkeyActionRecorder: View {
                     title: action.title,
                     subtitle: action.subtitle,
                     onRecord: { hotkey in record(hotkey) },
-                    onClear: { save([]) }
+                    onClear: { save([]) },
+                    fnF5Conflict: { candidate in replacementHasFnF5Conflict(candidate) }
                 )
             } else {
                 HStack(alignment: .center, spacing: 12) {
@@ -228,7 +345,8 @@ private struct ModuleHotkeyActionRecorder: View {
                                 presentation: .compactChip,
                                 onRecord: { newHotkey in record(newHotkey, replacing: hotkey) },
                                 onClear: { save(hotkeyService.hotkeys(forModuleAction: action.id).filter { $0 != hotkey }) },
-                                hotkey: hotkey
+                                hotkey: hotkey,
+                                fnF5Conflict: { candidate in replacementHasFnF5Conflict(candidate, replacing: hotkey) }
                             )
                         }
 
@@ -237,7 +355,8 @@ private struct ModuleHotkeyActionRecorder: View {
                             title: localizedAppText("Add Shortcut", de: "Shortcut hinzufügen"),
                             presentation: .iconButton(systemName: "plus.circle"),
                             onRecord: { hotkey in record(hotkey) },
-                            onClear: {}
+                            onClear: {},
+                            fnF5Conflict: { candidate in replacementHasFnF5Conflict(candidate) }
                         )
                     }
                 }
@@ -245,17 +364,28 @@ private struct ModuleHotkeyActionRecorder: View {
         }
     }
 
-    private func record(_ hotkey: UnifiedHotkey, replacing existingHotkey: UnifiedHotkey? = nil) {
+    private func replacementHasFnF5Conflict(_ hotkey: UnifiedHotkey, replacing existingHotkey: UnifiedHotkey? = nil) -> Bool {
+        guard let hotkeys = proposedHotkeys(recording: hotkey, replacing: existingHotkey) else { return false }
+        return hotkeyService.fnF5Conflict(setting: hotkeys, forModuleAction: action.id)
+    }
+
+    private func proposedHotkeys(recording hotkey: UnifiedHotkey, replacing existingHotkey: UnifiedHotkey?) -> [UnifiedHotkey]? {
         // A workflow keeps its shortcut, as in the workflow editor.
-        guard hotkeyService.isHotkeyAssignedToWorkflow(hotkey, excludingWorkflowId: nil) == nil else { return }
+        guard hotkeyService.isHotkeyAssignedToWorkflow(hotkey, excludingWorkflowId: nil) == nil else { return nil }
         var hotkeys = hotkeyService.hotkeys(forModuleAction: action.id)
         if let existingHotkey, let index = hotkeys.firstIndex(of: existingHotkey) {
             hotkeys[index] = hotkey
             hotkeys = hotkeys.enumerated().filter { $0.offset == index || !$0.element.conflicts(with: hotkey) }.map(\.element)
         } else {
-            guard !hotkeys.contains(where: { $0.conflicts(with: hotkey) }) else { return }
+            guard !hotkeys.contains(where: { $0.conflicts(with: hotkey) }) else { return nil }
             hotkeys.append(hotkey)
         }
+        return hotkeys
+    }
+
+    private func record(_ hotkey: UnifiedHotkey, replacing existingHotkey: UnifiedHotkey? = nil) {
+        guard let hotkeys = proposedHotkeys(recording: hotkey, replacing: existingHotkey),
+              !hotkeyService.fnF5Conflict(setting: hotkeys, forModuleAction: action.id) else { return }
         // A slot that has the shortcut gives it up; another module action does so in `save`.
         if let conflict = dictation.isHotkeyAssigned(hotkey, excluding: .moduleAction) {
             dictation.removeConflictingHotkey(hotkey, for: conflict)

@@ -98,6 +98,10 @@ final class PromptPaletteHandler {
     var getActionFeedback: (() -> (message: String?, icon: String?, duration: TimeInterval))?
     var getPreserveClipboard: (() -> Bool)?
 
+#if !APPSTORE
+    private var pendingFocusTasks = 0
+    var ownsKeyboardFocus: Bool { isVisible || pendingFocusTasks > 0 }
+#endif
     var isVisible: Bool { promptPaletteController.isVisible }
 
     init(
@@ -259,7 +263,13 @@ final class PromptPaletteHandler {
             ))
         } else {
             let tis = textInsertionService
+#if !APPSTORE
+            pendingFocusTasks += 1
+#endif
             Task {
+#if !APPSTORE
+                defer { pendingFocusTasks -= 1 }
+#endif
                 if deferClipboardRestoreForCopyFallback,
                    let copied = await tis.getTextSelectionViaCopyPreservingClipboardForInsertion() {
                     logger.info("[PromptPalette] Got selected text via Cmd+C, length=\(copied.text.count, privacy: .public)")
@@ -337,7 +347,13 @@ final class PromptPaletteHandler {
                 self.processStandaloneWorkflow(workflow: workflow, soundFeedbackEnabled: soundFeedbackEnabled)
             case .recentTranscription(let recentEntry):
                 self.paletteContext = nil
+#if !APPSTORE
+                self.pendingFocusTasks += 1
+#endif
                 Task { @MainActor in
+#if !APPSTORE
+                    defer { self.pendingFocusTasks -= 1 }
+#endif
                     await self.insertRecentTranscription(recentEntry)
                 }
             }
@@ -401,6 +417,9 @@ final class PromptPaletteHandler {
         context ctx: PaletteContext,
         soundFeedbackEnabled: Bool
     ) {
+#if !APPSTORE
+        pendingFocusTasks += 1
+#endif
         onWorkflowProcessingChanged?(true)
         // Feedback banners announce themselves to VoiceOver, so the progress and
         // the result below need no separate announcement.
@@ -411,6 +430,9 @@ final class PromptPaletteHandler {
             defer {
                 self.textInsertionService.restoreClipboardIfNeeded(ctx.deferredClipboardRestore)
                 self.onWorkflowProcessingChanged?(false)
+#if !APPSTORE
+                self.pendingFocusTasks -= 1
+#endif
             }
             do {
                 let browserInfo = await ctx.browserInfoTask?.value

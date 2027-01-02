@@ -173,6 +173,9 @@ final class ServiceContainer: ObservableObject {
     let liveSubtitlesService: LiveSubtitlesService
     let watchFolderViewModel: WatchFolderViewModel
 
+#if !APPSTORE
+    private var siriPanelSubscription: AnyCancellable?
+#endif
     private var managedPolicySubscription: AnyCancellable?
     /// Premium access as modules read it; plugins get a copy through `PremiumAccessSnapshotStore`.
     private let premiumAccessReading: AppPremiumAccessReading
@@ -395,6 +398,25 @@ final class ServiceContainer: ObservableObject {
         )
         liveSubtitlesService = LiveSubtitlesService(modelManager: modelManagerService)
         liveSubtitlesService.observeRecorder(audioRecorderViewModel.$state.eraseToAnyPublisher())
+
+#if !APPSTORE
+        let siriPanel = SiriPanelMonitor.shared
+        hotkeyService.microphoneSiriPanelRoute = { siriPanel.routeForPress() }
+        hotkeyService.setMicrophoneSiriTapRoute { siriPanel.routeForTap() }
+        hotkeyService.onBlockedMicrophoneSiriPress = { siriPanel.requestRefreshForBlockedPress() }
+        hotkeyService.confirmMicrophoneSiriStart = { finish in
+            // Hotkey actions are dispatched to main after the event tap returns.
+            MainActor.assumeIsolated { siriPanel.confirmHiddenForTap(finish) }
+        }
+        siriPanelSubscription = hotkeyService.$microphoneKeyHoldForSiri
+            .combineLatest(hotkeyService.$moduleActionHotkeysRevision)
+            .map { [weak hotkeyService] enabled, _ in enabled && hotkeyService?.microphoneKeySlot == .toggle }
+            .removeDuplicates()
+            .sink { siriPanel.setEnabled($0) }
+        dictationViewModel.configureMicrophoneKeySiri(otherAudioIsIdle: { [weak audioRecorderViewModel, weak liveSubtitlesService] in
+            audioRecorderViewModel?.state == .idle && liveSubtitlesService?.isActive == false
+        }, activate: { SiriMenuButton.activateIfAvailable(whileAllowed: $0) })
+#endif
         let speakerCoordinator = SpeakerTranscriptCoordinator(
             historyService: historyService,
             providerSource: { PluginManager.shared?.speakerDiarizationProviders.first },

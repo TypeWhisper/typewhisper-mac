@@ -43937,6 +43937,380 @@
         }
       }
     },
+    "Microphone key" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofontaste"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マイクキー"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "麦克风键"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tecla del micrófono"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клавиша микрофона"
+          }
+        }
+      }
+    },
+    "Use the microphone key" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofontaste verwenden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マイクキーを使う"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用麦克风键"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar la tecla del micrófono"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать клавишу микрофона"
+          }
+        }
+      }
+    },
+    "Hold for Siri (experimental)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Öffnen von Siri gedrückt halten (experimentell)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "長押しでSiriを開く（実験的機能）"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "长按打开 Siri（实验性功能）"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantener pulsada para abrir Siri (experimental)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удерживать для вызова Siri (экспериментально)"
+          }
+        }
+      }
+    },
+    "Tap and release to start or stop TypeWhisper. Hold for half a second when idle to open Siri. Dismiss Siri using its normal controls or click outside before dictating again. If TypeWhisper cannot confirm Siri has closed, the microphone key is ignored. Siri must be on and its icon visible in the menu bar." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drücke die Taste kurz und lass sie los, um die Aufnahme in TypeWhisper zu starten oder zu stoppen. Halte die Taste im Leerlauf eine halbe Sekunde lang gedrückt, um Siri zu öffnen. Schließe Siri über die normalen Bedienelemente oder klicke außerhalb, bevor du erneut diktierst. Kann TypeWhisper nicht bestätigen, dass Siri geschlossen ist, wird die Mikrofontaste ignoriert. Siri muss aktiviert und ihr Symbol in der Menüleiste sichtbar sein."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーを短く押して放すと、TypeWhisperの録音を開始または停止します。待機中に0.5秒長押しするとSiriが開きます。再び音声入力する前に、通常の操作でSiriを閉じるか、ウインドウの外側をクリックしてください。TypeWhisperがSiriの終了を確認できない場合、マイクキーは無視されます。Siriをオンにし、メニューバーにSiriのアイコンを表示してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短按并松开可开始或停止 TypeWhisper 录音。空闲时长按半秒可打开 Siri。再次听写前，请使用常规控件关闭 Siri 或点击窗口外部。如果 TypeWhisper 无法确认 Siri 已关闭，麦克风键将不起作用。请先启用 Siri，并在菜单栏中显示其图标。"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pulsa y suelta la tecla para iniciar o detener el dictado en TypeWhisper. Cuando no haya ninguna grabación en curso, mantenla pulsada medio segundo para abrir Siri. Antes de volver a dictar, cierra Siri con sus controles habituales o haz clic fuera. Si TypeWhisper no puede confirmar que Siri se ha cerrado, la tecla del micrófono se ignora. Activa Siri y muestra su icono en la barra de menús."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Коротко нажмите и отпустите клавишу, чтобы начать или остановить диктовку в TypeWhisper. Когда диктовка не идёт, удерживайте клавишу полсекунды, чтобы открыть Siri. Перед следующей диктовкой закройте Siri обычным способом или нажмите за пределами её окна. Если TypeWhisper не может подтвердить, что Siri закрыта, клавиша микрофона не сработает. Для этого включите Siri и добавьте её значок в строку меню."
+          }
+        }
+      }
+    },
+    "If the microphone key does not respond, allow Input Monitoring for TypeWhisper in System Settings and restart TypeWhisper." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn die Mikrofontaste nicht reagiert, erlaube die Eingabeüberwachung für TypeWhisper in den Systemeinstellungen und starte TypeWhisper neu."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si la tecla del micrófono no responde, permite la monitorización de entrada de TypeWhisper en Ajustes del Sistema y reinicia TypeWhisper."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マイクキーが反応しない場合は、システム設定でTypeWhisperの入力監視を許可し、TypeWhisperを再起動してください。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если клавиша микрофона не реагирует, разрешите TypeWhisper доступ к мониторингу ввода в Системных настройках и перезапустите TypeWhisper."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果麦克风键没有响应，请在系统设置中允许 TypeWhisper 的输入监控权限，然后重新启动 TypeWhisper。"
+          }
+        }
+      }
+    },
+    "Siri status is unavailable. Check Accessibility access or turn off Hold for Siri to use the microphone key for TypeWhisper only." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Siri-Status ist nicht verfügbar. Prüfe den Zugriff auf die Bedienungshilfen oder deaktiviere „Für Siri halten“, um die Mikrofontaste nur für TypeWhisper zu verwenden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El estado de Siri no está disponible. Comprueba el acceso de accesibilidad o desactiva Mantener pulsada para Siri para usar la tecla del micrófono solo con TypeWhisper."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siriの状態を確認できません。アクセシビリティのアクセスを確認するか、Siriの長押しをオフにすると、マイクキーをTypeWhisper専用にできます。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось определить состояние Siri. Проверьте доступ в разделе «Универсальный доступ» или отключите удержание для Siri, чтобы использовать клавишу микрофона только для TypeWhisper."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法确定 Siri 的状态。请检查辅助功能权限，或关闭长按启动 Siri，以便仅将麦克风键用于 TypeWhisper。"
+          }
+        }
+      }
+    },
+    "The microphone key requires Accessibility access." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Mikrofontaste erfordert Zugriff auf die Bedienungshilfen."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マイクキーを使うにはアクセシビリティの許可が必要です。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用麦克风键需要授予辅助功能权限。"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tecla del micrófono requiere permiso de accesibilidad."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для клавиши микрофона нужен доступ в разделе «Универсальный доступ»."
+          }
+        }
+      }
+    },
+    "The microphone key is assigned to another shortcut. Remove that assignment first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Mikrofontaste ist bereits belegt. Entferne zuerst die andere Zuweisung."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マイクキーは別のショートカットに割り当てられています。先にその割り当てを解除してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "麦克风键已用于其他快捷键。请先取消该设置。"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tecla del micrófono ya se usa en otro atajo. Elimina primero esa asignación."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клавиша микрофона уже назначена другому действию. Сначала удалите это назначение."
+          }
+        }
+      }
+    },
+    "Choose either the microphone key or standalone Fn so Fn + F5 stays available." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle entweder die Mikrofontaste oder die einzelne Fn-Taste, damit Fn + F5 verfügbar bleibt."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fn + F5 を使えるように、マイクキーと Fn キー単独のどちらか一方を選んでください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要保留 Fn + F5，请在麦克风键和单独的 Fn 键中任选其一。"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige la tecla del micrófono o Fn por sí sola para que Fn + F5 siga disponible."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтобы Fn + F5 работало как обычно, назначьте либо клавишу микрофона, либо отдельную клавишу Fn."
+          }
+        }
+      }
+    },
+    "Remove the standalone Fn shortcut first so Fn + F5 stays available." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entferne zuerst den Kurzbefehl für die einzelne Fn-Taste, damit Fn + F5 verfügbar bleibt."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fn + F5 を使えるように、まず Fn キー単独のショートカットを削除してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先移除单独使用 Fn 的快捷键，以便继续使用 Fn + F5。"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para mantener disponible Fn + F5, elimina primero el atajo que solo usa Fn."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтобы сочетание Fn + F5 работало как обычно, сначала удалите назначение отдельной клавиши Fn."
+          }
+        }
+      }
+    },
+    "On supported keyboards, the microphone key starts TypeWhisper instead of Apple Dictation. With the default layout, Fn + this key still sends F5. Globe may also trigger this shortcut if set to Dictation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf unterstützten Tastaturen startet die Mikrofontaste TypeWhisper statt des Apple-Diktats. In der Standardbelegung bleibt Fn + Mikrofontaste F5. Die Globustaste kann diesen Kurzbefehl ebenfalls auslösen, wenn ihr die Diktierfunktion zugewiesen ist."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "対応キーボードでは、マイクキーで Apple の音声入力の代わりに TypeWhisper を使えます。標準の設定では Fn と一緒に押すと F5 になります。地球儀キーを音声入力に設定している場合は、そのキーでも作動することがあります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在支持的键盘上，麦克风键将启动 TypeWhisper，而非 Apple 听写。使用默认按键设置时，按住 Fn 再按该键仍会输入 F5。如果地球仪键设为听写，它也可能触发此快捷键。"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En teclados compatibles, la tecla del micrófono activa TypeWhisper en lugar de Dictado de Apple. Con la configuración predeterminada, Fn junto con esa tecla sigue enviando F5. Si la tecla del globo está configurada para dictar, también puede activar este atajo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На совместимых клавиатурах клавиша микрофона запускает TypeWhisper вместо диктовки Apple. При стандартных настройках вместе с Fn она по-прежнему работает как F5. Если клавише глобуса назначена диктовка, она тоже может запускать TypeWhisper."
+          }
+        }
+      }
+    },
     "Microphone Priority" : {
       "localizations" : {
         "ru" : {
@@ -92723,6 +93097,12 @@
     },
     "Input Monitoring" : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingabeüberwachung"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",

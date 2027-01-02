@@ -369,6 +369,10 @@ final class TextInsertionService {
         let id: UUID
         let pastedAt: ContinuousClock.Instant
         var verified = false
+#if !APPSTORE
+        var deferredVerificationPending = false
+        var readableVerificationFailedAt: UInt64?
+#endif
     }
 
     private var pendingPaste: PendingPaste?
@@ -1079,6 +1083,16 @@ final class TextInsertionService {
         restoreClipboardIfOwned(pending)
     }
 
+#if !APPSTORE
+    private var activeInsertions = 0
+    var hasActiveInsertion: Bool { activeInsertions > 0 }
+#endif
+
+    var hasUnsettledPaste: Bool {
+        guard let paste = pendingPaste, !paste.verified else { return false }
+        return ContinuousClock.now < paste.pastedAt + pendingPasteSettleWindow
+    }
+
     /// Waits until the latest synthetic paste was verified or `pendingPasteSettleWindow` has
     /// passed since it was posted. Until then the target may not have consumed the paste, so
     /// replacing the clipboard could make it insert other content, and inserting text directly
@@ -1088,14 +1102,50 @@ final class TextInsertionService {
     ///
     /// - Throws: `CancellationError` when the caller is cancelled while it has to wait. The
     ///   caller must then leave the clipboard and the target untouched.
-    private func settlePendingPaste() async throws {
+    func settlePendingPaste(while stillNeeded: @MainActor () -> Bool = { true }) async throws {
         let checkInterval = min(pasteVerificationPollingDelay, .milliseconds(5))
-        while let paste = pendingPaste, !paste.verified,
-              ContinuousClock.now < paste.pastedAt + pendingPasteSettleWindow {
+        while hasUnsettledPaste {
             try Task.checkCancellation()
+            guard stillNeeded() else { throw CancellationError() }
             try await Task.sleep(for: checkInterval)
         }
     }
+
+#if !APPSTORE
+    /// The generic settle window bounds the next clipboard operation. A focus
+    /// change for Siri must also wait for a readable field's already running
+    /// verification: it can still land after that short generic window.
+    var hasPasteAwaitingSafeFocus: Bool {
+        hasUnsettledPaste || pendingPaste?.deferredVerificationPending == true
+    }
+
+    var latestPasteID: UUID? { pendingPaste?.id }
+
+    /// A hold that was already underway when verification failed must not
+    /// take focus just because the polling deadline expired. A later fresh
+    /// gesture is free to open Siri over the completed recovery/feedback.
+    func readablePasteFailed(since gestureStart: UInt64) -> Bool {
+        guard let failedAt = pendingPaste?.readableVerificationFailedAt else { return false }
+        return failedAt >= gestureStart
+    }
+
+    private func finishReadablePasteVerification(id: UUID, state: PasteVerificationState, result: PasteVerification) {
+        guard pendingPaste?.id == id else { return }
+        if state.focusedTextState?.hasReadableText == true, result != .verified {
+            pendingPaste?.readableVerificationFailedAt = DispatchTime.now().uptimeNanoseconds
+        }
+        pendingPaste?.deferredVerificationPending = false
+    }
+
+    func settlePendingPasteBeforeFocusChange(while stillNeeded: @MainActor () -> Bool) async throws {
+        let checkInterval = min(pasteVerificationPollingDelay, .milliseconds(5))
+        while hasPasteAwaitingSafeFocus {
+            try Task.checkCancellation()
+            guard stillNeeded() else { throw CancellationError() }
+            try await Task.sleep(for: checkInterval)
+        }
+    }
+#endif
 
     private func markPasteVerified(id: UUID) {
         guard pendingPaste?.id == id else { return }
@@ -1189,6 +1239,9 @@ final class TextInsertionService {
             } else {
                 verification = await waitForPasteVerification(using: verificationState)
                 logPasteVerification(verification, bundleId: bundleId)
+#if !APPSTORE
+                finishReadablePasteVerification(id: id, state: verificationState, result: verification)
+#endif
             }
             if verification == .verified {
                 markPasteVerified(id: id)
@@ -1921,6 +1974,10 @@ final class TextInsertionService {
         detectMissedTextField: Bool = false,
         deferMissedTextFieldDetection: Bool = false
     ) async throws -> InsertionResult {
+#if !APPSTORE
+        activeInsertions += 1
+        defer { activeInsertions -= 1 }
+#endif
         lastInsertionTiming = nil
         lastDeferredPasteVerification = nil
         Self.lastUncontrollableApplicationName = nil
@@ -2043,6 +2100,13 @@ final class TextInsertionService {
         let pasteID = UUID()
         let pastedAt = ContinuousClock.now
         pendingPaste = PendingPaste(id: pasteID, pastedAt: pastedAt)
+#if !APPSTORE
+        // Clipboard restoration can own the only readable-field verification.
+        // Keep Siri's focus gate active even when the caller returned immediately.
+        pendingPaste?.deferredVerificationPending = defersVerification
+            || (preserveClipboard && !verifiesBeforeReturning
+                && pasteVerificationState?.focusedTextState?.hasReadableText == true)
+#endif
         if holdsAccessibilityVerification {
             // Insertions waiting for this one settle the paste before they continue.
             isVerifyingAccessibilityInsertion = false
@@ -2059,6 +2123,9 @@ final class TextInsertionService {
                 if verification == .verified {
                     markPasteVerified(id: pasteID)
                 }
+#if !APPSTORE
+                finishReadablePasteVerification(id: pasteID, state: pasteVerificationState, result: verification)
+#endif
                 return verification
             }
         }

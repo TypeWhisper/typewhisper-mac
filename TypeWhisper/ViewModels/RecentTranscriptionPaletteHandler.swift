@@ -8,6 +8,9 @@ final class RecentTranscriptionPaletteHandler {
     private let recentTranscriptionStore: RecentTranscriptionStore
     private let relativeDateFormatter = RelativeDateTimeFormatter()
     private var isInsertionInProgress = false
+#if !APPSTORE
+    var ownsKeyboardFocus: Bool { paletteController.isVisible || isInsertionInProgress }
+#endif
 
     var onShowNotchFeedback: ((String, String, TimeInterval, Bool, String?) -> Void)?
     var getPreserveClipboard: (() -> Bool)?

@@ -20,6 +20,28 @@ struct UnifiedHotkey: Equatable, Hashable, Sendable, Codable {
     /// 0x00 is the "A" key, so we use 0xFFFF which is not a real keyCode.
     static let modifierComboKeyCode: UInt16 = 0xFFFF
 
+    /// macOS sends the dictation action as a virtual key, not F5 (0x60).
+    /// The Globe key can send this same action when set to start Dictation.
+    static let microphoneKeyCode: UInt16 = 0xB0
+    static let microphoneKey = UnifiedHotkey(keyCode: microphoneKeyCode, modifierFlags: 0, isFn: false)
+
+#if !APPSTORE
+    /// Single and double taps without modifiers own the same physical press.
+    var isBareMicrophoneBinding: Bool {
+        keyCode == Self.microphoneKeyCode && modifierFlags == 0 && !isFn && mouseButton == nil
+    }
+#endif
+
+    /// A media-row press can carry a synthetic Fn flag. Normalize it for both
+    /// the shortcut recorder and shortcuts saved before the preset existed.
+    private static func normalizedFlags(_ flags: UInt, for keyCode: UInt16) -> UInt {
+#if APPSTORE
+        flags
+#else
+        keyCode == microphoneKeyCode ? flags & ~NSEvent.ModifierFlags.function.rawValue : flags
+#endif
+    }
+
     enum Kind {
         case fn
         case modifierOnly
@@ -46,7 +68,7 @@ struct UnifiedHotkey: Equatable, Hashable, Sendable, Codable {
         modifierKeyCodes: Set<UInt16> = []
     ) {
         self.keyCode = keyCode
-        self.modifierFlags = modifierFlags
+        self.modifierFlags = Self.normalizedFlags(modifierFlags, for: keyCode)
         self.isFn = isFn
         self.isDoubleTap = isDoubleTap
         self.modifierKeyCodes = modifierKeyCodes
@@ -66,11 +88,22 @@ struct UnifiedHotkey: Equatable, Hashable, Sendable, Codable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         keyCode = try container.decode(UInt16.self, forKey: .keyCode)
-        modifierFlags = try container.decode(UInt.self, forKey: .modifierFlags)
+        modifierFlags = Self.normalizedFlags(try container.decode(UInt.self, forKey: .modifierFlags), for: keyCode)
         isFn = try container.decode(Bool.self, forKey: .isFn)
         isDoubleTap = try container.decodeIfPresent(Bool.self, forKey: .isDoubleTap) ?? false
         modifierKeyCodes = try container.decodeIfPresent(Set<UInt16>.self, forKey: .modifierKeyCodes) ?? []
         mouseButton = try container.decodeIfPresent(UInt16.self, forKey: .mouseButton)
+    }
+
+    // Distinct key codes, but Apple sends Fn flagsChanged *before* Fn+F5.
+    // This is not a duplicate assignment: never steal the other shortcut.
+    func interferesWithFnF5(_ other: UnifiedHotkey) -> Bool {
+#if APPSTORE
+        false
+#else
+        (isFn && other.keyCode == Self.microphoneKeyCode)
+            || (keyCode == Self.microphoneKeyCode && other.isFn)
+#endif
     }
 
     func conflicts(with other: UnifiedHotkey) -> Bool {
@@ -239,6 +272,115 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             }
         }
     }
+
+#if !APPSTORE
+    /// Opt-in: until enabled, Toggle keeps firing immediately on key-down.
+    @Published var microphoneKeyHoldForSiri = UserDefaults.standard.bool(forKey: UserDefaultsKeys.microphoneKeyHoldForSiri) {
+        didSet {
+            UserDefaults.standard.set(microphoneKeyHoldForSiri, forKey: UserDefaultsKeys.microphoneKeyHoldForSiri)
+            if !microphoneKeyHoldForSiri { cancelMicrophoneSiriGesture() }
+            let enabled = microphoneKeyHoldForSiri
+            rawMicrophone.withLock { $0.enabled = enabled }
+            refreshTapBindings()
+            updateSiriKeyboardAccessHint()
+        }
+    }
+
+    /// The event-tap creation API can succeed with disallowed event bits cleared.
+    /// A valid Accessibility-authorized tap may already have the required bits,
+    /// even if Input Monitoring preflight returns false.
+    @Published private(set) var siriKeyboardInputNeedsAttention = false
+    @Published private(set) var siriInputMonitoringGranted = true
+
+    func updateSiriKeyboardAccessHint() {
+        guard microphoneKeyHoldForSiri, microphoneKeySlot == .toggle else {
+            siriKeyboardInputNeedsAttention = false
+            return
+        }
+        let listenGranted = CGPreflightListenEventAccess()
+        siriInputMonitoringGranted = listenGranted
+        let actualMask = eventTapSuppressionState == .enabled ? Self.actualKeyboardTapMask() : nil
+        siriKeyboardInputNeedsAttention = Self.needsSiriKeyboardAccessHint(
+            actualMask: actualMask, hasTap: eventTapSuppressionState == .enabled, listenGranted: listenGranted
+        )
+    }
+
+    nonisolated static func needsSiriKeyboardAccessHint(actualMask: CGEventMask?, hasTap: Bool, listenGranted: Bool) -> Bool {
+        if let actualMask {
+            let keyboard = (CGEventMask(1) << CGEventType.keyDown.rawValue)
+                | (CGEventMask(1) << CGEventType.keyUp.rawValue)
+            return actualMask & keyboard != keyboard
+        }
+        return !hasTap && !listenGranted
+    }
+
+    /// Check once at event-tap setup/experiment activation, never in the hotkey
+    /// callback or in a polling loop. If multiple taps match, do not claim we
+    /// know our actual mask. CGGetEventTapList resets latency samples globally.
+    private nonisolated static func actualKeyboardTapMask() -> CGEventMask? {
+        var count: UInt32 = 0
+        guard CGGetEventTapList(0, nil, &count) == .success, count > 0 else { return nil }
+        var items = Array(repeating: CGEventTapInformation(), count: Int(count))
+        guard CGGetEventTapList(count, &items, &count) == .success else { return nil }
+        let own = items.prefix(Int(count)).filter {
+            $0.tappingProcess == getpid() && $0.processBeingTapped == 0
+                && $0.tapPoint == .cgSessionEventTap && $0.options == .defaultTap && $0.enabled
+        }
+        guard own.count == 1 else { return nil }
+        return own.first?.eventsOfInterest
+    }
+
+    /// The app's gesture threshold, not a published macOS Siri timing.
+    static let microphoneSiriHoldNanoseconds: UInt64 = 500_000_000
+    private struct MicrophoneSiriPress {
+        let began: UInt64
+        let allowSiri: Bool
+        let beganDuringOutput: Bool
+        var holdHandled = false
+    }
+    // Captured at the tap, before any main-queue delay. A consumed virtual microphone
+    // key may not appear in CGEventSource.keyState, even while the user is holding it.
+    // No character, other key or event object is retained.
+    private struct RawMicrophoneEdge: Sendable {
+        var enabled: Bool
+        var down: UInt64?
+        var lastDown: UInt64 = 0
+        // No key identity or text is retained. Ordinary input can invalidate
+        // an idle Siri request even after the microphone key was released.
+        var lastInterruption: UInt64 = 0
+        // Unlike the gesture epoch, this changes only when the login session
+        // is interrupted. Already queued edges must not run in the next session.
+        var sessionGeneration: UInt64 = 0
+        // A separate, tiny latch survives contention on the general shortcut
+        // filter. Do not pass an edge of an already intercepted gesture to macOS.
+        var filterEnabled = false
+        var owned = false
+        var dropped = false
+    }
+    private let rawMicrophone = OSAllocatedUnfairLock(initialState: RawMicrophoneEdge(
+        enabled: UserDefaults.standard.bool(forKey: UserDefaultsKeys.microphoneKeyHoldForSiri), down: nil))
+    private var microphoneSiriPress: MicrophoneSiriPress?
+    private var microphoneSiriTimer: DispatchWorkItem?
+    private var microphoneSiriEpoch: UInt64 = 0
+    private(set) var microphoneSiriGeneration: UInt64 = 0
+    enum MicrophoneSiriReadiness { case blocked, waitingForOutput, ready }
+    var microphoneSiriReadiness: () -> MicrophoneSiriReadiness = { .ready }
+    private var microphoneSiriWaitingForOutput = false
+    /// Decides ownership without doing Accessibility IPC on the event-tap path.
+    var microphoneSiriPanelRoute: () -> SiriPanelMonitor.Route = { .typeWhisper }
+    /// A snapshot-only route provider for the synchronous tap filter. No AX IPC or main hop.
+    func setMicrophoneSiriTapRoute(_ provider: @escaping @Sendable () -> SiriPanelMonitor.Route) {
+        tapFilter.withLock { $0.siriRouteProvider = provider }
+    }
+    var onBlockedMicrophoneSiriPress: (() -> Void)?
+    var confirmMicrophoneSiriStart: (@escaping @Sendable (Bool) -> Void) -> Void = { $0(true) }
+    private var pendingMicrophoneSiriStart: UInt64?
+    private var otherMicrophonePress: SiriPanelMonitor.Route?
+
+    private(set) var currentSiriRequestRequiresHold = false
+    private(set) var currentSiriRequestStartedAt: UInt64 = 0
+    var onMicrophoneKeySiriHold: (() -> Void)?
+#endif
 
     var onDictationStart: ((UInt64) -> Void)?
     /// Delivered on the main thread for a confirmed shortcut, before its action.
@@ -674,6 +816,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         let timestamp: TimeInterval
         let isARepeat: Bool
         let marker: Int64
+#if !APPSTORE
+        let microphoneTimestamp: UInt64
+#endif
 
         init(_ event: NSEvent) {
             type = event.type
@@ -684,6 +829,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             timestamp = event.timestamp
             isARepeat = type == .keyDown && event.isARepeat
             marker = event.cgEvent?.getIntegerValueField(.eventSourceUserData) ?? 0
+#if !APPSTORE
+            microphoneTimestamp = event.cgEvent?.timestamp ?? HotkeyService.fallbackMicrophoneTimestamp(event.timestamp)
+#endif
         }
 
         init?(_ event: CGEvent) {
@@ -704,8 +852,18 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             timestamp = TimeInterval(event.timestamp > 0 ? event.timestamp : requestTimestamp()) / 1_000_000_000
             isARepeat = type == .keyDown && event.getIntegerValueField(.keyboardEventAutorepeat) != 0
             marker = event.getIntegerValueField(.eventSourceUserData)
+#if !APPSTORE
+            microphoneTimestamp = event.timestamp > 0 ? event.timestamp : HotkeyService.fallbackMicrophoneTimestamp(timestamp)
+#endif
         }
     }
+
+#if !APPSTORE
+    private static func fallbackMicrophoneTimestamp(_ seconds: TimeInterval) -> UInt64 {
+        guard seconds.isFinite, seconds > 0, seconds < TimeInterval(UInt64.max) / 1_000_000_000 else { return requestTimestamp() }
+        return UInt64(seconds * 1_000_000_000)
+    }
+#endif
 
     /// When the key moved, in seconds of uptime. Events without a time count from now.
     private static func eventTime(_ event: KeyInput) -> TimeInterval {
@@ -729,6 +887,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
 
     private enum TapDecision: Sendable {
         case pass, consume, cancel, closeFeedback, submit(UUID), match(suppress: Bool)
+#if !APPSTORE
+        case siriBlocked(SiriPanelMonitor.Route, fresh: Bool)
+#endif
     }
 
     private struct TapFilter: Sendable {
@@ -746,6 +907,12 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         var escapeHeld = false
         var submitted: Set<UInt16> = []
         var capsLockUntil: TimeInterval = 0
+#if !APPSTORE
+        var siriGestureEnabled = false
+        var siriRouteProvider: @Sendable () -> SiriPanelMonitor.Route = { .typeWhisper }
+        var siriBlockedPress: SiriPanelMonitor.Route?
+#endif
+        var microphoneKeyConfigured = false
 
         private func candidates(for input: KeyInput) -> [Int] {
             switch input.type {
@@ -764,6 +931,28 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             let down = input.type == .keyDown
             let key = down || input.type == .keyUp
             let enter = key && returnKeyCodes.contains(code)
+#if !APPSTORE
+            if key, code == UnifiedHotkey.microphoneKeyCode {
+                // The initial physical press owns every repeat and its release, even if
+                // Siri closes or the setting changes in the meantime.
+                if !down || repeated {
+                    if let route = siriBlockedPress {
+                        if !down { siriBlockedPress = nil }
+                        return .siriBlocked(route, fresh: false)
+                    }
+                } else {
+                    siriBlockedPress = nil
+                    if siriGestureEnabled, !active,
+                       input.modifierFlags.isDisjoint(with: [.command, .option, .shift, .control]) {
+                        let route = siriRouteProvider()
+                        if route != .typeWhisper {
+                            siriBlockedPress = route
+                            return .siriBlocked(route, fresh: true)
+                        }
+                    }
+                }
+            }
+#endif
             if key && input.modifierFlags.contains(.command) && marker == TextInsertionService.simulatedClipboardShortcutEventMarker {
                 return .pass
             }
@@ -818,7 +1007,8 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
                     continue
                 }
                 let match = HotkeyService.processKeyEvent(
-                    input, hotkey: hotkey, state: &bindings[index].state, fnTriggerMode: binding.fnMode
+                    input, hotkey: hotkey, state: &bindings[index].state, fnTriggerMode: binding.fnMode,
+                    microphoneKeyConfigured: microphoneKeyConfigured
                 )
                 guard match.shouldSuppress else { continue }
                 if !binding.delayedControl || (active && (match.keyDown || (match.keyUp && delayedControl == hotkey))) {
@@ -842,16 +1032,18 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
 
     private let tapStatistics = OSAllocatedUnfairLock(initialState: TapStatistics())
 
-    /// Events that passed while the filter was being updated. Only the tap thread uses them, to
+    /// Events that could not be dispatched while the filter was being updated. Only the tap thread uses them, to
     /// catch up on the press state before its next decision.
     private let missedTapInput = OSAllocatedUnfairLock<[KeyInput]>(initialState: [])
 
     private func refreshTapBindings() {
 #if !APPSTORE
+        finishUnboundMicrophoneHold()
+        let micOwner = bareMicrophoneOwner
         var bindings: [TapBinding] = []
         for (slot, states) in slots where !dictationHotkeysPaused || !slot.startsDictation {
             for state in states {
-                guard let hotkey = state.hotkey else { continue }
+                guard let hotkey = state.hotkey, !hotkey.isBareMicrophoneBinding || micOwner == .slot(slot) else { continue }
                 bindings.append(TapBinding(
                     hotkey: hotkey,
                     fnMode: Self.fnMode(slot, hotkey),
@@ -859,8 +1051,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
                 ))
             }
         }
-        for states in workflowSlots.values {
+        for (id, states) in workflowSlots {
             for state in states where !dictationHotkeysPaused || state.behavior != .startDictation {
+                guard !state.hotkey.isBareMicrophoneBinding || micOwner == .workflow(id) else { continue }
                 bindings.append(TapBinding(hotkey: state.hotkey, fnMode: Self.fnMode(state), delayedControl: false))
             }
         }
@@ -879,6 +1072,10 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             }
         }
         let byKey = keys
+        let microphoneKeyConfigured = hasConfiguredMicrophoneKey
+        let siriGestureEnabled = microphoneKeyHoldForSiri && !dictationHotkeysPaused
+            && microphoneKeySlot == .toggle
+        rawMicrophone.withLock { $0.filterEnabled = siriGestureEnabled }
         let flags = configured.indices.filter { configured[$0].hotkey.mouseButton == nil }
         let mouse = configured.indices.filter { configured[$0].hotkey.mouseButton != nil }
         tapFilter.withLock {
@@ -893,6 +1090,8 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             $0.fn = fn
             $0.flags = flags
             $0.mouse = mouse
+            $0.microphoneKeyConfigured = microphoneKeyConfigured
+            $0.siriGestureEnabled = siriGestureEnabled
         }
 #endif
     }
@@ -1172,13 +1371,141 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         slots[slotType]?.compactMap(\.hotkey) ?? []
     }
 
+#if !APPSTORE
+    /// If this physical shortcut disappears, its release can no longer end the
+    /// held recording. Finish normally (deliver the captured audio); never stop
+    /// a toggle session or a recording started by another shortcut.
+    private func finishUnboundMicrophoneHold() {
+        guard isActive, currentMode == .pushToTalk else { return }
+        if let id = activeWorkflowId, let hotkey = activeWorkflowHotkey, hotkey.isBareMicrophoneBinding {
+            if dictationHotkeysPaused || workflowSlots[id]?.contains(where: {
+                $0.hotkey == hotkey && $0.behavior == .startDictation
+            }) != true { stopActiveDictation() }
+        } else if let slot = activeSlotType, let hotkey = activeGlobalHotkey, hotkey.isBareMicrophoneBinding {
+            if dictationHotkeysPaused || slots[slot]?.contains(where: { $0.hotkey == hotkey }) != true {
+                stopActiveDictation()
+            }
+        }
+    }
+
+    private var microphonePressOwner: HotkeyDispatchKey.Target?
+
+    private func microphoneOwner(for event: KeyInput) -> HotkeyDispatchKey.Target? {
+        guard event.keyCode == UnifiedHotkey.microphoneKeyCode else { return nil }
+        if event.type == .keyDown, !event.isARepeat {
+            microphonePressOwner = bareMicrophoneOwner
+        }
+        // A sync between the down and up must not redirect the release to a
+        // newly preferred slot/workflow and leave the original PTT recording on.
+        return microphonePressOwner
+    }
+
+    /// Imported or synced bindings can overlap before the settings UI resolves them.
+    /// Keep the original assignments editable, but give one physical press a single
+    /// owner: the displayed dictation mode, then other slots, then a stable workflow.
+    private var bareMicrophoneOwner: HotkeyDispatchKey.Target? {
+        if let preset = microphoneKeySlot { return .slot(preset) }
+        if let slot = HotkeySlotType.allCases.first(where: { slot in
+            slots[slot]?.contains(where: { $0.hotkey?.isBareMicrophoneBinding == true }) == true
+        }) { return .slot(slot) }
+        let ids = workflowSlots.compactMap { id, states in
+            states.contains(where: { $0.hotkey.isBareMicrophoneBinding }) ? id : nil
+        }
+        return ids.min { $0.uuidString < $1.uuidString }.map { .workflow($0) }
+    }
+
+    // A preset for the ordinary dictation slots, not a second set of shortcuts.
+    var microphoneKeySlot: HotkeySlotType? {
+        HotkeySlotType.allCases.first { $0.startsDictation && hotkeys(for: $0).contains(.microphoneKey) }
+    }
+
+    enum MicrophoneKeyConflict: Equatable {
+        case assigned
+        case fn
+    }
+
+    var microphoneKeyConflict: MicrophoneKeyConflict? {
+        let shortcuts = slots.values.flatMap { $0.compactMap(\.hotkey) }
+        let workflows = workflowSlots.values.flatMap { $0.map(\.hotkey) }
+        if workflows.contains(where: { $0.conflicts(with: .microphoneKey) })
+            || HotkeySlotType.allCases.contains(where: { slot in
+                hotkeys(for: slot).contains { $0.conflicts(with: .microphoneKey) && (!slot.startsDictation || $0 != .microphoneKey) }
+            }) {
+            return .assigned
+        }
+        // A standalone Fn press can start a recording before the F5 event arrives.
+        if (shortcuts + workflows).contains(where: { $0.isFn }) { return .fn }
+        return nil
+    }
+
+    @discardableResult
+    func setMicrophoneKeySlot(_ target: HotkeySlotType?) -> Bool {
+        let owners = HotkeySlotType.allCases.filter { $0.startsDictation && hotkeys(for: $0).contains(.microphoneKey) }
+        let desiredOwners = target.map { [$0] } ?? []
+        guard owners != desiredOwners, !isActive, !isDictationStartPending else { return false }
+        if let target {
+            guard target.startsDictation, microphoneKeyConflict == nil else { return false }
+        }
+        // Preserve other bindings and their held-key state. This key is tap-only:
+        // neither the event mask nor the Carbon registrations need to change.
+        // Imported settings can assign the microphone to several slots. Check
+        // all of them before mutating any, then keep exactly the chosen owner.
+        guard owners.allSatisfy({ slot in
+            slots[slot]?.contains(where: { $0.hotkey == .microphoneKey && $0.keyWasDown }) != true
+        }) else { return false }
+        for previous in owners where previous != target {
+            slots[previous]?.removeAll { $0.hotkey == .microphoneKey }
+            persistHotkeys(hotkeys(for: previous), for: previous)
+        }
+        if let target, !owners.contains(target) {
+            slots[target, default: []].append(SlotState(hotkey: .microphoneKey))
+            persistHotkeys(hotkeys(for: target), for: target)
+        }
+        loadModuleActionHotkeys()
+        refreshTapBindings()
+        updateSiriKeyboardAccessHint()
+        return true
+    }
+#endif
+
     /// Re-reads every slot after the hotkey defaults were written elsewhere,
     /// e.g. by a settings import, so the new bindings work without a relaunch.
     func reloadHotkeysFromDefaults() {
         cancelPendingHybridModifierHold()
         loadHotkeys()
-        tearDownMonitor()
         setupMonitor()
+    }
+
+    private var hasConfiguredMicrophoneKey: Bool {
+#if APPSTORE
+        false
+#else
+        slots.values.contains { $0.contains { $0.hotkey?.keyCode == UnifiedHotkey.microphoneKeyCode } }
+            || workflowSlots.values.contains { $0.contains { $0.hotkey.keyCode == UnifiedHotkey.microphoneKeyCode } }
+#endif
+    }
+
+    // Assess the proposed final configuration, not the old key being replaced.
+    func fnF5Conflict(
+        adding proposed: [UnifiedHotkey], replacing old: [UnifiedHotkey] = [],
+        excludingWorkflowId: UUID? = nil
+    ) -> Bool {
+#if APPSTORE
+        return false
+#else
+        guard proposed.contains(where: { $0.isFn || $0.keyCode == UnifiedHotkey.microphoneKeyCode }) else { return false }
+        var remaining = slots.values.flatMap { $0.compactMap(\.hotkey) }
+            + workflowSlots.filter { $0.key != excludingWorkflowId }.values.flatMap { $0.map(\.hotkey) }
+        for key in old {
+            if let index = remaining.firstIndex(of: key) { remaining.remove(at: index) }
+        }
+        remaining += proposed
+        return proposed.contains { key in remaining.contains(where: key.interferesWithFnF5) }
+#endif
+    }
+
+    static var fnF5ConflictMessage: String {
+        String(localized: "Choose either the microphone key or standalone Fn so Fn + F5 stays available.")
     }
 
     func updateHotkey(_ hotkey: UnifiedHotkey, for slotType: HotkeySlotType) {
@@ -1239,6 +1566,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     }
 
     func cancelDictation() {
+#if !APPSTORE
+        cancelMicrophoneSiriGesture()
+#endif
         cancelPendingHybridModifierHold()
         isActive = false
         activeSlotType = nil
@@ -1252,6 +1582,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     }
 
     private func resetPausedDictationHotkeyState() {
+#if !APPSTORE
+        cancelMicrophoneSiriGesture()
+#endif
         cancelPendingHybridModifierHold()
 
         for slotType in HotkeySlotType.allCases where slotType.startsDictation {
@@ -1279,7 +1612,6 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
 
     func registerProfileHotkeys(_: [(id: UUID, hotkey: UnifiedHotkey)]) {
         profileSlots.removeAll()
-        tearDownMonitor()
         setupMonitor()
     }
 
@@ -1295,6 +1627,12 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         let previous = workflowSlots
         workflowSlots.removeAll()
         for entry in entries {
+#if APPSTORE
+            guard entry.hotkey.keyCode != UnifiedHotkey.microphoneKeyCode else { continue }
+#else
+            if entry.hotkey.isBareMicrophoneBinding,
+               workflowSlots[entry.id]?.contains(where: { $0.hotkey.isBareMicrophoneBinding }) == true { continue }
+#endif
             // A sync registers the same shortcuts again. One that is held keeps its press state,
             // because its release may already be waiting in the main queue.
             var state = previous[entry.id]?.first { $0.hotkey == entry.hotkey } ?? WorkflowHotkeyState(
@@ -1307,8 +1645,10 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             state.recordingMode = entry.recordingMode
             workflowSlots[entry.id, default: []].append(state)
         }
+#if !APPSTORE
+        finishUnboundMicrophoneHold()
+#endif
         loadModuleActionHotkeys()
-        tearDownMonitor()
         setupMonitor()
     }
 
@@ -1336,6 +1676,16 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         return nil
     }
 
+    /// Re-reading defaults or editing another shortcut in the same slot must
+    /// preserve the release of an unchanged held binding. A different key or
+    /// a different slot starts a new state, never inherits the old gesture.
+    private func states(for hotkeys: [UnifiedHotkey], in slot: HotkeySlotType) -> [SlotState] {
+        let previous = slots[slot] ?? []
+        return hotkeys.map { hotkey in
+            previous.first { $0.hotkey == hotkey } ?? SlotState(hotkey: hotkey)
+        }
+    }
+
     private func loadHotkeys() {
         let defaults = UserDefaults.standard
         for slotType in HotkeySlotType.allCases {
@@ -1346,26 +1696,31 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             if let data = defaults.data(forKey: slotType.hotkeysDefaultsKey),
                let hotkeys = try? JSONDecoder().decode([UnifiedHotkey].self, from: data) {
                 let uniqueHotkeys = Self.uniqueHotkeys(hotkeys)
-                slots[slotType] = uniqueHotkeys.map { SlotState(hotkey: $0) }
+                slots[slotType] = states(for: Self.armableHotkeys(uniqueHotkeys), in: slotType)
                 persistHotkeys(uniqueHotkeys, for: slotType)
                 continue
             }
 
             if let data = defaults.data(forKey: slotType.defaultsKey),
                let hotkey = try? JSONDecoder().decode(UnifiedHotkey.self, from: data) {
-                slots[slotType] = [SlotState(hotkey: hotkey)]
+                slots[slotType] = states(for: Self.armableHotkeys([hotkey]), in: slotType)
                 persistHotkeys([hotkey], for: slotType)
                 continue
             }
 
             slots[slotType] = []
         }
+        refreshTapBindings()
     }
 
     private func setHotkeys(_ hotkeys: [UnifiedHotkey], for slotType: HotkeySlotType) {
+        let old = self.hotkeys(for: slotType)
+        let added = hotkeys.filter { !old.contains($0) }
+        let removed = old.filter { !hotkeys.contains($0) }
+        guard !fnF5Conflict(adding: added, replacing: removed) else { return }
         cancelPendingHybridModifierHold()
 
-        let uniqueHotkeys = Self.uniqueHotkeys(hotkeys)
+        let uniqueHotkeys = Self.armableHotkeys(Self.uniqueHotkeys(hotkeys))
         if slotType == .moduleAction {
             // Another slot took some of the armed shortcuts. Each action loses only
             // those, also keeping shortcuts that another slot holds for now.
@@ -1375,16 +1730,40 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
                 persistModuleActionHotkeys(kept, for: id)
             }
             loadModuleActionHotkeys()
-            tearDownMonitor()
             setupMonitor()
             return
         }
-        slots[slotType] = uniqueHotkeys.map { SlotState(hotkey: $0) }
-        persistHotkeys(uniqueHotkeys, for: slotType)
+        slots[slotType] = states(for: uniqueHotkeys, in: slotType)
+        persistEditedGlobalHotkeys(uniqueHotkeys, for: slotType)
+#if !APPSTORE
+        finishUnboundMicrophoneHold()
+#endif
         // A module shortcut this slot held, or now holds, changes whether it is armed.
         loadModuleActionHotkeys()
-        tearDownMonitor()
         setupMonitor()
+    }
+
+    /// Settings edits replace the visible shortcuts, not imported bindings
+    /// that this edition cannot display or arm. Loading/importing preferences
+    /// still treats the supplied configuration as authoritative.
+    private func persistEditedGlobalHotkeys(_ hotkeys: [UnifiedHotkey], for slotType: HotkeySlotType) {
+#if APPSTORE
+        let defaults = UserDefaults.standard
+        let stored: [UnifiedHotkey]
+        if let data = defaults.data(forKey: slotType.hotkeysDefaultsKey),
+           let saved = try? JSONDecoder().decode([UnifiedHotkey].self, from: data) {
+            stored = saved
+        } else if let data = defaults.data(forKey: slotType.defaultsKey),
+                  let saved = try? JSONDecoder().decode(UnifiedHotkey.self, from: data) {
+            stored = [saved]
+        } else {
+            stored = []
+        }
+        let unsupported = stored.filter { $0.keyCode == UnifiedHotkey.microphoneKeyCode }
+        if !unsupported.isEmpty && Self.armableHotkeys(stored) == hotkeys { return }
+        let hotkeys = hotkeys + unsupported
+#endif
+        persistHotkeys(hotkeys, for: slotType)
     }
 
     private func persistHotkeys(_ hotkeys: [UnifiedHotkey], for slotType: HotkeySlotType) {
@@ -1404,6 +1783,14 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         }
     }
 
+    private nonisolated static func armableHotkeys(_ hotkeys: [UnifiedHotkey]) -> [UnifiedHotkey] {
+#if APPSTORE
+        hotkeys.filter { $0.keyCode != UnifiedHotkey.microphoneKeyCode }
+#else
+        hotkeys
+#endif
+    }
+
     private nonisolated static func uniqueHotkeys(_ hotkeys: [UnifiedHotkey]) -> [UnifiedHotkey] {
         hotkeys.reduce(into: []) { uniqueHotkeys, hotkey in
             guard !uniqueHotkeys.contains(where: { $0.conflicts(with: hotkey) }) else { return }
@@ -1416,6 +1803,11 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     private func setupMonitor() {
 #if DEBUG
         monitorSetupCountForTesting += 1
+#endif
+#if !APPSTORE
+        // Only a deliberate rebuild of a working suppressing tap can carry
+        // ownership of an already intercepted microphone press forward.
+        let preserveMicrophonePress = canSuppressExternalKeyEvents
 #endif
         tearDownMonitor()
         let includeMouse = needsMouseEventMonitoring
@@ -1447,7 +1839,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         startEventTapWatchdog()
 #else
         // Try CGEventTap first - it can suppress hotkey events from reaching other apps
-        if setupEventTap(includeMouse: suppressingMouse) {
+        if setupEventTap(includeMouse: suppressingMouse, preserveMicrophonePress: preserveMicrophonePress) {
             logger.info("Using head-inserted CGEventTap for hotkey monitoring with NSEvent compatibility fallback")
             installEventMonitors(includeMouse: includeMouse)
             startEventTapWatchdog()
@@ -1550,6 +1942,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     }
 
     private func tearDownMonitor() {
+#if !APPSTORE
+        cancelMicrophoneSiriGesture()
+#endif
         cancelPendingHybridModifierHold()
         isEscapeKeySuppressed = false
         suppressedSubmitKeyCodes.removeAll()
@@ -1557,6 +1952,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             $0.escapeHeld = false
             $0.submitted.removeAll()
             $0.capsLockUntil = 0
+#if !APPSTORE
+            $0.siriBlockedPress = nil
+#endif
         }
         tearDownCarbonHotkeys()
         stopEventTapWatchdog()
@@ -1619,17 +2017,31 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
 
     /// The shortcuts assigned to a module's hotkey action.
     func hotkeys(forModuleAction id: String) -> [UnifiedHotkey] {
+        Self.armableHotkeys(Self.uniqueHotkeys(storedModuleActionHotkeys(for: id)))
+    }
+
+    private func storedModuleActionHotkeys(for id: String) -> [UnifiedHotkey] {
         guard let data = UserDefaults.standard.data(forKey: Self.moduleActionDefaultsKey(for: id)),
               let hotkeys = try? JSONDecoder().decode([UnifiedHotkey].self, from: data) else {
             return []
         }
-        return Self.uniqueHotkeys(hotkeys)
+        return hotkeys
+    }
+
+    /// A stored module binding may not be armed because another slot owns the same key.
+    /// Both the recorder and the setter must remove only bindings this module actually owns.
+    func fnF5Conflict(setting hotkeys: [UnifiedHotkey], forModuleAction id: String) -> Bool {
+        let old = self.hotkeys(forModuleAction: id)
+        let added = hotkeys.filter { !old.contains($0) }
+        let removed = old.filter { !hotkeys.contains($0) && moduleActionByHotkey[$0] == id }
+        return fnF5Conflict(adding: added, replacing: removed)
     }
 
     /// Assigns shortcuts to a module's hotkey action. Another action loses the ones it had.
     func setHotkeys(_ hotkeys: [UnifiedHotkey], forModuleAction id: String) {
+        guard !fnF5Conflict(setting: hotkeys, forModuleAction: id) else { return }
         cancelPendingHybridModifierHold()
-        let hotkeys = Self.uniqueHotkeys(hotkeys)
+        let hotkeys = Self.armableHotkeys(Self.uniqueHotkeys(hotkeys))
         for other in moduleActionIDs where other != id {
             let kept = self.hotkeys(forModuleAction: other).filter { existing in
                 !hotkeys.contains { $0.conflicts(with: existing) }
@@ -1638,7 +2050,6 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         }
         persistModuleActionHotkeys(hotkeys, for: id)
         loadModuleActionHotkeys()
-        tearDownMonitor()
         setupMonitor()
     }
 
@@ -1648,6 +2059,15 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     }
 
     private func persistModuleActionHotkeys(_ hotkeys: [UnifiedHotkey], for id: String) {
+#if APPSTORE
+        // Both editors only see armable shortcuts. Keep any imported direct-only
+        // microphone bindings on disk, including when another action takes a
+        // supported shortcut or the visible shortcuts are cleared.
+        let stored = storedModuleActionHotkeys(for: id)
+        let unsupported = stored.filter { $0.keyCode == UnifiedHotkey.microphoneKeyCode }
+        if !unsupported.isEmpty && Self.armableHotkeys(stored) == hotkeys { return }
+        let hotkeys = hotkeys + unsupported
+#endif
         let key = Self.moduleActionDefaultsKey(for: id)
         if hotkeys.isEmpty {
             UserDefaults.standard.removeObject(forKey: key)
@@ -1837,6 +2257,10 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         registration: CarbonHotkeyRegistration,
         phase: HotkeyDispatchPhase
     ) {
+#if APPSTORE
+        // Defensive check for an unsupported registration from older/imported state.
+        guard registration.hotkey.keyCode != UnifiedHotkey.microphoneKeyCode else { return }
+#endif
         switch registration.target {
         case let .meetingCountdown(registrationID):
             guard phase == .down,
@@ -2016,13 +2440,18 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
 
     /// Creates a CGEventTap to intercept and suppress hotkey events before they reach other apps.
     /// Requires Accessibility permission. Returns true if the tap was successfully created.
-    private func setupEventTap(includeMouse: Bool) -> Bool {
+    private func setupEventTap(includeMouse: Bool, preserveMicrophonePress: Bool = false) -> Bool {
 #if DEBUG
         eventTapSetupAttemptCountForTesting += 1
 #endif
         refreshTapBindings()
         // No tap saw a release while monitoring restarted, so compare with the keys still held.
-        defer { resyncTapFilterAfterRecovery() }
+        defer {
+            resyncTapFilterAfterRecovery(preserveMicrophonePress: preserveMicrophonePress)
+#if !APPSTORE
+            updateSiriKeyboardAccessHint()
+#endif
+        }
 #if DEBUG
         if failEventTapCreationForTesting { return false }
 #endif
@@ -2036,6 +2465,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             guard let service = context.service else { return Unmanaged.passUnretained(event) }
             let generation = context.generation
             if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+#if !APPSTORE
+                service.rawMicrophone.withLock { $0.down = nil; $0.owned = false; $0.dropped = false }
+#endif
                 service.eventTapWatchdogQueue.async {
                     service.reenableEventTapAfterSystemDisable(byTimeout: type == .tapDisabledByTimeout, generation: generation)
                 }
@@ -2265,10 +2697,17 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     /// The filter's own press state after an outage. A release it missed would make it consume
     /// every later modifier change of a shortcut such as Option-Space. Runs without the main
     /// thread, which may still be busy.
-    private func resyncTapFilterAfterRecovery() {
+    private func resyncTapFilterAfterRecovery(preserveMicrophonePress: Bool = false) {
 #if !APPSTORE
         // The window server is asked without the lock, which the tap must never wait for.
         let released = tapFilter.withLock { $0.bindings }.filter { binding in
+            // A suppressed virtual microphone key need not appear in the system
+            // bitmap. During an intentional rebuild, keep the owned press until
+            // its release or the next fresh non-repeat down. Actual tap outages
+            // still reconcile all bindings through the normal recovery path.
+            if preserveMicrophonePress, binding.hotkey.isBareMicrophoneBinding, binding.state.keyWasDown {
+                return false
+            }
             var state = binding.state
             return staleFlagCleared(hotkey: binding.hotkey, state: &state)
         }
@@ -2292,6 +2731,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     /// key repeat and the hotkey is silently swallowed. This is what previously
     /// left toggle-mode dictations stuck in recording after a missed stop press.
     private func resyncHotkeyStateAfterEventTapRecovery() {
+#if !APPSTORE
+        cancelMicrophoneSiriGesture()
+#endif
         var resyncedCount = 0
 
         for slotType in HotkeySlotType.allCases {
@@ -2366,6 +2808,15 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     /// even when the main thread is replacing the shortcuts or tearing down the tap.
     private nonisolated func decideEventTapEvent(_ event: CGEvent, generation: UInt64) -> Bool {
         guard let input = KeyInput(event) else { return false }
+#if !APPSTORE
+        let microphoneSessionGeneration = observeMicrophoneTapEdge(input)
+        // A lock miss may have intentionally swallowed the initial edge. The
+        // rest of that physical gesture must never become native Dictation.
+        if consumeDroppedSiriMicrophoneContinuation(input) {
+            missedTapInput.withLock { $0.append(input) }
+            return true
+        }
+#endif
 #if APPSTORE
         DispatchQueue.main.async { [self] in
             guard eventTapHandle.generation == generation else { return }
@@ -2375,19 +2826,53 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
 #else
         let missed = missedTapInput.withLock { $0 }
         guard let decision = tapFilter.withLockIfAvailable({ filter in
-            missed.forEach { _ = filter.matchesShortcut($0) }
+            // A microphone press that was not dispatched must not be adopted
+            // by the recognizer when the filter catches up.
+            missed.forEach {
+                if $0.keyCode == UnifiedHotkey.microphoneKeyCode && $0.type == .keyDown {
+                    if !$0.isARepeat {
+                        // This physical press was not dispatched. It cannot inherit
+                        // the Siri route of a previous press whose release was missed.
+                        filter.siriBlockedPress = nil
+                        for index in filter.bindings.indices
+                        where filter.bindings[index].hotkey.keyCode == UnifiedHotkey.microphoneKeyCode {
+                            filter.bindings[index].state.resetTransientState()
+                        }
+                    }
+                    return
+                }
+                if $0.keyCode == UnifiedHotkey.microphoneKeyCode && $0.type == .keyUp {
+                    filter.siriBlockedPress = nil
+                }
+                _ = filter.matchesShortcut($0)
+            }
             return filter.decide(input)
         }) else {
             missedTapInput.withLock { $0.append(input) }
+            if consumeMissedSiriMicrophoneEdge(input) {
+                DispatchQueue.main.async { [self] in
+                    guard microphoneSessionGeneration == rawMicrophone.withLock({ $0.sessionGeneration }) else { return }
+                    cancelDroppedMicrophoneSiriGesture()
+                }
+                return true
+            }
             tapStatistics.withLockIfAvailable { $0.passedUndecided += 1 }
             return false
         }
         if !missed.isEmpty { missedTapInput.withLock { $0.removeAll() } }
+        if consumeUnmatchedOwnedSiriMicrophoneContinuation(input, decision: decision) {
+            DispatchQueue.main.async { [self] in
+                guard microphoneSessionGeneration == rawMicrophone.withLock({ $0.sessionGeneration }) else { return }
+                cancelDroppedMicrophoneSiriGesture()
+            }
+            return true
+        }
+        rememberSiriMicrophoneOwnership(input, decision: decision)
 
         switch decision {
         case .pass: return false
         case .consume: return true
-        case .cancel, .closeFeedback, .submit, .match: break
+        case .cancel, .closeFeedback, .submit, .match, .siriBlocked: break
         }
         let queuedAt = Self.requestTimestamp()
         DispatchQueue.main.async { [self] in
@@ -2397,8 +2882,24 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             // dropped only while monitoring is suspended, e.g. for the shortcut recorder.
             guard eventTapHandle.generation == generation
                 || eventTapHandle.currentWatchdogGeneration != nil else { return }
+            if let microphoneSessionGeneration,
+               microphoneSessionGeneration != rawMicrophone.withLock({ $0.sessionGeneration }) {
+                return
+            }
             switch decision {
+            case .siriBlocked(let route, let fresh):
+                // The physical press is already consumed. Cancel stale TypeWhisper
+                // intent without erasing a later physical press's timestamp.
+                if fresh {
+                    cancelMicrophoneSiriGesture(clearRaw: false)
+                    otherMicrophonePress = route
+                    onBlockedMicrophoneSiriPress?()
+                }
+
             case .match(let suppress):
+                // Do not start a microphone gesture whose down event reached macOS.
+                if !suppress, input.keyCode == UnifiedHotkey.microphoneKeyCode,
+                   input.type == .keyDown { return }
                 if !suppress {
                     queuedTapCopies.removeAll { input.timestamp - $0.timestamp > 10 }
                     queuedTapCopies.append(input)
@@ -2410,18 +2911,22 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
                 queuedTapActions.removeAll()
                 actions.forEach { $0() }
             case .cancel:
+                interruptMicrophoneSiriGesture(with: input)
                 cancelPendingHybridModifierHold()
                 onCancelPressed?()
             case .closeFeedback:
+                interruptMicrophoneSiriGesture(with: input)
                 cancelPendingHybridModifierHold()
                 onCloseFeedbackPressed?()
             case .submit(let session):
+                interruptMicrophoneSiriGesture(with: input)
                 onSubmitDictationPressed?(session)
             case .pass, .consume:
                 break
             }
         }
         if case .match(let suppress) = decision { return suppress }
+        if case .siriBlocked = decision { return true }
         return true
 #endif
     }
@@ -2454,6 +2959,27 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
 
     @discardableResult
     private func handleEvent(_ event: KeyInput, source: HotkeyEventSource, canSuppressSubmit: Bool = true) -> Bool {
+#if !APPSTORE
+        if source == .queuedTap, event.type == .keyDown, !event.isARepeat,
+           event.keyCode == UnifiedHotkey.microphoneKeyCode {
+            otherMicrophonePress = nil
+            // The filter accepts a fresh non-repeat down even if the previous up
+            // was lost. Drop the main queue's old slot and hold timer as well;
+            // otherwise this release is measured from the previous down.
+            if let index = slots[.toggle]?.firstIndex(where: { $0.hotkey == .microphoneKey && $0.keyWasDown }) {
+                if microphoneKeyHoldForSiri { cancelMicrophoneSiriGesture(clearRaw: false) }
+                slots[.toggle]?[index].resetTransientState()
+            }
+        } else if source != .queuedTap, let consumed = routeOpenSiriMicrophoneEvent(event, source: source) { return consumed }
+#endif
+#if !APPSTORE
+        // Only a suppressing tap can start a microphone press. The queued tap
+        // has already made its synchronous suppression decision.
+        if event.type == .keyDown, event.keyCode == UnifiedHotkey.microphoneKeyCode {
+            guard source == .queuedTap
+                || (source == .eventTap && canSuppressExternalKeyEvents) else { return false }
+        }
+#endif
         // TypeWhisper's own Cmd+V / Cmd+C is posted while the triggering shortcut can still be
         // held. It must reach the target app and must not count as that shortcut's repeat or release.
         if event.type == .keyDown || event.type == .keyUp, event.modifierFlags.contains(.command),
@@ -2461,14 +2987,16 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             == TextInsertionService.simulatedClipboardShortcutEventMarker {
             return false
         }
+        // Auto Enter belongs to delivering the preceding transcription, not a held-key chord.
+        if event.type == .keyDown || event.type == .keyUp, Self.returnKeyCodes.contains(event.keyCode),
+           event.marker == TextInsertionService.simulatedReturnEventMarker { return false }
+#if !APPSTORE
+        interruptMicrophoneSiriGesture(with: event)
+#endif
         if passesToIndicatorMenu(event) {
             return false
         }
         if event.type == .keyDown || event.type == .keyUp, Self.returnKeyCodes.contains(event.keyCode) {
-            // A submitted Return must pass even while the physical key is held.
-            if event.marker == TextInsertionService.simulatedReturnEventMarker {
-                return false
-            }
             if canSuppressSubmit, event.type == .keyUp, suppressedSubmitKeyCodes.remove(event.keyCode) != nil {
                 return true
             }
@@ -2529,12 +3057,21 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         updateCapsLockOriginTracker(for: event)
         var shouldSuppress = false
 
+        let microphoneKeyConfigured = hasConfiguredMicrophoneKey
+
+#if !APPSTORE
+        let micOwner = microphoneOwner(for: event)
+#endif
+
         // Global slots
         for slotType in HotkeySlotType.allCases {
             guard var states = slots[slotType] else { continue }
             for index in states.indices {
                 var state = states[index]
                 guard let hotkey = state.hotkey else { continue }
+#if !APPSTORE
+                if let micOwner, hotkey.isBareMicrophoneBinding, micOwner != .slot(slotType) { continue }
+#endif
                 if dictationHotkeysPaused, slotType.startsDictation {
                     state.resetTransientState()
                     states[index] = state
@@ -2551,7 +3088,8 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
                     event,
                     hotkey: hotkey,
                     state: &state,
-                    fnTriggerMode: fnTriggerMode
+                    fnTriggerMode: fnTriggerMode,
+                    microphoneKeyConfigured: microphoneKeyConfigured
                 )
                 states[index] = state
                 if shouldSuppressGlobalMatch(
@@ -2598,7 +3136,8 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
                 event,
                 hotkey: pState.hotkey,
                 state: &state,
-                fnTriggerMode: .pressThenRelease
+                fnTriggerMode: .pressThenRelease,
+                microphoneKeyConfigured: microphoneKeyConfigured
             )
             pState.fnWasDown = state.fnWasDown
             pState.fnComboKeyPressed = state.fnComboKeyPressed
@@ -2625,6 +3164,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             guard var states = workflowSlots[workflowId] else { continue }
             for index in states.indices {
                 var wState = states[index]
+#if !APPSTORE
+                if let micOwner, wState.hotkey.isBareMicrophoneBinding, micOwner != .workflow(workflowId) { continue }
+#endif
                 if dictationHotkeysPaused, wState.behavior == .startDictation {
                     wState.resetTransientState()
                     states[index] = wState
@@ -2660,7 +3202,8 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
                     event,
                     hotkey: wState.hotkey,
                     state: &state,
-                    fnTriggerMode: fnTriggerMode
+                    fnTriggerMode: fnTriggerMode,
+                    microphoneKeyConfigured: microphoneKeyConfigured
                 )
                 wState.fnWasDown = state.fnWasDown
                 wState.fnComboKeyPressed = state.fnComboKeyPressed
@@ -2846,6 +3389,14 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         keyUp: Bool,
         source: HotkeyEventSource
     ) {
+#if !APPSTORE
+        if microphoneKeyHoldForSiri, slotType == .toggle, hotkey == .microphoneKey {
+            if keyDown || keyUp {
+                handleMicrophoneSiriEvent(event, isDown: keyDown, source: source)
+            }
+            return
+        }
+#endif
         if keyDown, shouldDispatch(
             target: .slot(slotType),
             phase: .down,
@@ -2858,7 +3409,14 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             // Capture the press time before the event-tap main-queue hop so start latency includes it.
             let requestTimestamp = Self.requestTimestamp()
             performHotkeyAction(source: source) { [weak self] in
-                self?.handleKeyDown(slotType: slotType, hotkey: hotkey, requestTimestamp: requestTimestamp)
+                guard let self else { return }
+#if !APPSTORE
+                if hotkey.keyCode == UnifiedHotkey.microphoneKeyCode {
+                    guard !(slotType.startsDictation && self.dictationHotkeysPaused),
+                          self.hotkeys(for: slotType).contains(hotkey) else { return }
+                }
+#endif
+                self.handleKeyDown(slotType: slotType, hotkey: hotkey, requestTimestamp: requestTimestamp)
             }
         } else if keyUp, shouldDispatch(
             target: .slot(slotType),
@@ -2867,11 +3425,313 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             source: source
         ) {
             let releasedAt = releaseTime(event)
-            performHotkeyAction(source: source) { [weak self] in
+            performHotkeyAction(source: source, releasedHotkey: hotkey) { [weak self] in
                 self?.handleKeyUp(slotType: slotType, hotkey: hotkey, releasedAt: releasedAt)
             }
         }
     }
+
+#if !APPSTORE
+    /// Consume both edges while Siri is visible or unconfirmed. Never replay a
+    /// microphone key or send Escape to a different foreground application.
+    private func routeOpenSiriMicrophoneEvent(_ event: KeyInput, source: HotkeyEventSource) -> Bool? {
+        guard event.type == .keyDown || event.type == .keyUp,
+              event.keyCode == UnifiedHotkey.microphoneKeyCode else { return nil }
+
+        if event.type == .keyUp || event.isARepeat {
+            guard otherMicrophonePress != nil else { return nil }
+            // The compatibility monitor can receive the same release afterwards.
+            // Keep the ownership decision until the next fresh press.
+            return true
+        }
+        guard source == .eventTap else { return nil }
+        otherMicrophonePress = nil // a new down also recovers a lost release
+        guard !isActive, canHandleMicrophoneSiriGesture,
+              event.modifierFlags.intersection([.command, .option, .shift, .control]).isEmpty else { return nil }
+        let route = microphoneSiriPanelRoute()
+        guard route != .typeWhisper else { return nil }
+        cancelMicrophoneSiriGesture() // invalidate any asynchronous activation from an older press
+        otherMicrophonePress = route
+        onBlockedMicrophoneSiriPress?()
+        return true
+    }
+
+    @discardableResult
+    private nonisolated func observeMicrophoneTapEdge(_ event: KeyInput) -> UInt64? {
+        guard event.type == .keyDown || event.type == .keyUp,
+              event.keyCode == UnifiedHotkey.microphoneKeyCode else {
+            rememberMicrophoneSiriInterruption(event)
+            return nil
+        }
+        return rawMicrophone.withLock { edge in
+            if edge.enabled, event.type == .keyUp || !event.isARepeat {
+                edge.down = event.type == .keyUp ? nil : event.microphoneTimestamp
+                if event.type == .keyDown { edge.lastDown = event.microphoneTimestamp }
+            }
+            return edge.sessionGeneration
+        }
+    }
+
+    private nonisolated func consumeDroppedSiriMicrophoneContinuation(_ input: KeyInput) -> Bool {
+        guard input.keyCode == UnifiedHotkey.microphoneKeyCode,
+              input.type == .keyDown || input.type == .keyUp else { return false }
+        return rawMicrophone.withLock { edge in
+            if input.type == .keyDown && !input.isARepeat {
+                edge.owned = false
+                edge.dropped = false
+                return false
+            }
+            guard edge.owned && edge.dropped else { return false }
+            if input.type == .keyUp { edge.owned = false; edge.dropped = false }
+            return true
+        }
+    }
+
+    private nonisolated func consumeMissedSiriMicrophoneEdge(_ input: KeyInput) -> Bool {
+        guard input.keyCode == UnifiedHotkey.microphoneKeyCode,
+              input.type == .keyDown || input.type == .keyUp else { return false }
+        return rawMicrophone.withLock { edge in
+            if input.type == .keyDown && !input.isARepeat {
+                guard edge.filterEnabled,
+                      input.modifierFlags.isDisjoint(with: [.command, .option, .shift, .control]) else { return false }
+                edge.owned = true
+                edge.dropped = true
+                edge.down = nil
+                return true
+            }
+            guard edge.owned else { return false }
+            edge.down = nil
+            edge.dropped = input.type != .keyUp
+            edge.owned = input.type != .keyUp
+            return true
+        }
+    }
+
+    private nonisolated func consumeUnmatchedOwnedSiriMicrophoneContinuation(_ input: KeyInput, decision: TapDecision) -> Bool {
+        switch decision {
+        case .pass, .match(suppress: false): break
+        default: return false
+        }
+        guard input.keyCode == UnifiedHotkey.microphoneKeyCode,
+              input.type == .keyUp || (input.type == .keyDown && input.isARepeat) else { return false }
+        return consumeMissedSiriMicrophoneEdge(input)
+    }
+
+    private nonisolated func rememberSiriMicrophoneOwnership(_ input: KeyInput, decision: TapDecision) {
+        guard input.keyCode == UnifiedHotkey.microphoneKeyCode,
+              input.type == .keyDown || input.type == .keyUp else { return }
+        rawMicrophone.withLock { edge in
+            if input.type == .keyDown && !input.isARepeat {
+                guard edge.filterEnabled else { return }
+                switch decision {
+                case .siriBlocked, .match(suppress: true): edge.owned = true
+                default: break
+                }
+            } else if input.type == .keyUp {
+                edge.owned = false
+                edge.dropped = false
+            }
+        }
+    }
+
+    // Runs on main after the filter has already decided ownership and returned.
+    private func handleMicrophoneSiriEvent(_ event: KeyInput, isDown: Bool, source: HotkeyEventSource) {
+        guard source == .queuedTap || (source == .eventTap && canSuppressExternalKeyEvents) else {
+            cancelMicrophoneSiriGesture()
+            return
+        }
+        let now = Self.requestTimestamp()
+        let stamp = event.microphoneTimestamp
+        // Never reinterpret an old queued hold as a fresh tap when main was busy.
+        // The tap has already consumed both edges; discard invalid or stale intent.
+        guard stamp > 0, stamp <= now, now - stamp <= 10_000_000_000 else {
+            cancelMicrophoneSiriGesture(clearRaw: false)
+            return
+        }
+        if isDown {
+            guard microphoneSiriPress == nil else { return }
+            microphoneSiriGeneration &+= 1
+            pendingMicrophoneSiriStart = nil
+            let readiness = microphoneSiriReadiness()
+            microphoneSiriPress = .init(began: stamp, allowSiri: !isActive && readiness != .blocked,
+                                        beganDuringOutput: readiness == .waitingForOutput)
+            let epoch = microphoneSiriEpoch
+            let timer = DispatchWorkItem { [weak self] in
+                guard let self, self.microphoneSiriEpoch == epoch,
+                      self.microphoneSiriPress?.began == stamp,
+                      self.rawMicrophone.withLock({ $0.down }) == stamp else { return }
+                self.handleMicrophoneSiriHold()
+            }
+            microphoneSiriTimer = timer
+            DispatchQueue.main.asyncAfter(deadline: DispatchTime(uptimeNanoseconds: stamp + Self.microphoneSiriHoldNanoseconds), execute: timer)
+            return
+        }
+
+        guard let press = microphoneSiriPress else { return }
+        microphoneSiriTimer?.cancel()
+        microphoneSiriTimer = nil
+        microphoneSiriWaitingForOutput = false
+        microphoneSiriPress = nil
+        guard !press.holdHandled, stamp >= press.began else { return }
+        let long = stamp - press.began >= Self.microphoneSiriHoldNanoseconds
+        let wasRecording = isActive
+        let generation = microphoneSiriGeneration
+        let epoch = microphoneSiriEpoch
+        performHotkeyAction(source: source, releasedHotkey: .microphoneKey) { [weak self] in
+            guard let self, self.microphoneSiriEpoch == epoch, self.canHandleMicrophoneSiriGesture else { return }
+            if long {
+                // A long release may complete an otherwise idle gesture delayed by
+                // the main queue, but never resurrect a request waiting on output.
+                if press.allowSiri, !press.beganDuringOutput, !self.isActive, self.microphoneSiriReadiness() == .ready {
+                    self.issueMicrophoneSiri(requiresHold: false, startedAt: press.began)
+                }
+            } else if wasRecording {
+                // Stop the existing recording without waiting on AX, but don't
+                // apply the delayed toggle to a different gesture or session.
+                guard self.isActive, self.microphoneSiriGeneration == generation else { return }
+                self.handleKeyDown(slotType: .toggle, hotkey: .microphoneKey, requestTimestamp: stamp)
+            } else if !self.isActive, self.microphoneSiriGeneration == generation, self.microphoneSiriPanelRoute() == .typeWhisper {
+                self.pendingMicrophoneSiriStart = generation
+                self.confirmMicrophoneSiriStart { [weak self] hidden in
+                    guard let self, self.pendingMicrophoneSiriStart == generation else { return }
+                    self.pendingMicrophoneSiriStart = nil
+                    guard hidden, self.microphoneSiriGeneration == generation, self.canHandleMicrophoneSiriGesture,
+                          !self.isActive, self.microphoneSiriPanelRoute() == .typeWhisper else { return }
+                    self.handleKeyDown(slotType: .toggle, hotkey: .microphoneKey, requestTimestamp: stamp)
+                }
+            }
+        }
+    }
+
+    private var canHandleMicrophoneSiriGesture: Bool {
+        microphoneKeyHoldForSiri && !dictationHotkeysPaused
+            && microphoneKeySlot == .toggle && canSuppressExternalKeyEvents
+    }
+
+    /// Rechecked on the main queue immediately before the menu button is activated.
+    var canInvokeMicrophoneSiri: Bool { canHandleMicrophoneSiriGesture && !isActive }
+
+    /// A hold is consumed even if Siri is unavailable. It never turns into a short
+    /// toggle on release or takes the microphone away from a recording in progress.
+    private func handleMicrophoneSiriHold() {
+        guard let press = microphoneSiriPress, !press.holdHandled else { return }
+        microphoneSiriPress?.holdHandled = true
+        guard canInvokeMicrophoneSiri, press.allowSiri else { return }
+        switch microphoneSiriReadiness() {
+        case .blocked: break
+        case .waitingForOutput: microphoneSiriWaitingForOutput = true
+        case .ready: issueMicrophoneSiri(requiresHold: press.beganDuringOutput, startedAt: press.began)
+        }
+    }
+
+    /// The dictation pipeline calls this at the output boundary, not when its
+    /// visual feedback expires. No timer retries and a released key never re-arms.
+    func resumePendingMicrophoneSiriHoldIfReady() {
+        guard microphoneSiriWaitingForOutput else { return }
+        guard canInvokeMicrophoneSiri, microphoneSiriKeyIsStillHeld else {
+            microphoneSiriWaitingForOutput = false
+            return
+        }
+        let readiness = microphoneSiriReadiness()
+        guard readiness != .waitingForOutput else { return }
+        microphoneSiriWaitingForOutput = false
+        if readiness == .ready, let press = microphoneSiriPress {
+            issueMicrophoneSiri(requiresHold: true, startedAt: press.began)
+        }
+    }
+
+    var microphoneSiriKeyIsStillHeld: Bool {
+        guard let press = microphoneSiriPress, press.holdHandled else { return false }
+        return rawMicrophone.withLock { $0.down == press.began }
+    }
+
+    private func issueMicrophoneSiri(requiresHold: Bool, startedAt: UInt64) {
+        guard microphoneSiriInputUninterrupted(since: startedAt),
+              !requiresHold || microphoneSiriKeyIsStillHeld else { return }
+        currentSiriRequestRequiresHold = requiresHold
+        currentSiriRequestStartedAt = startedAt
+        onMicrophoneKeySiriHold?()
+    }
+
+    /// Reconcile both main-actor gesture state and the matching SlotState after
+    /// a consumed edge could not be dispatched by the synchronous filter.
+    private func cancelDroppedMicrophoneSiriGesture() {
+        cancelMicrophoneSiriGesture(clearRaw: false)
+        otherMicrophonePress = nil
+        if let index = slots[.toggle]?.firstIndex(where: { $0.hotkey == .microphoneKey }) {
+            slots[.toggle]?[index].resetTransientState()
+        }
+    }
+
+    /// Sleep and screen lock can lose the key-up without disabling the event tap.
+    func invalidateMicrophoneSiriGestureForSessionChange() {
+        guard microphoneKeyHoldForSiri else { return }
+        rawMicrophone.withLock {
+            $0.sessionGeneration &+= 1
+            $0.down = nil
+        }
+        cancelMicrophoneSiriGesture(clearRaw: false)
+        if let index = slots[.toggle]?.firstIndex(where: { $0.hotkey == .microphoneKey }) {
+            slots[.toggle]?[index].resetTransientState()
+        }
+    }
+
+    /// A later dictation must not inherit an intention held for a previous one.
+    func abandonMicrophoneSiriOutputHold() {
+        if pendingMicrophoneSiriStart != nil || microphoneSiriWaitingForOutput || microphoneSiriPress?.beganDuringOutput == true {
+            cancelMicrophoneSiriGesture()
+        }
+    }
+
+    private nonisolated static func isMicrophoneSiriInterruption(_ event: KeyInput) -> Bool {
+        // Our own output must not invalidate a hold that is waiting for it.
+        if event.type == .keyDown, event.modifierFlags.contains(.command),
+           event.marker == TextInsertionService.simulatedClipboardShortcutEventMarker { return false }
+        if event.type == .keyDown, returnKeyCodes.contains(event.keyCode),
+           event.marker == TextInsertionService.simulatedReturnEventMarker { return false }
+        return event.type == .keyDown && event.keyCode != UnifiedHotkey.microphoneKeyCode
+            || event.type == .flagsChanged && !event.modifierFlags.intersection([.command, .option, .shift, .control]).isEmpty
+    }
+
+    /// The tap sees even the ordinary key presses it does not queue to main.
+    /// Save just the monotonic timestamp; a monitor copy of an earlier event
+    /// cannot revive or invalidate a later physical microphone gesture.
+    private nonisolated func rememberMicrophoneSiriInterruption(_ event: KeyInput) {
+        guard Self.isMicrophoneSiriInterruption(event) else { return }
+        let now = Self.requestTimestamp()
+        let timestamp = event.microphoneTimestamp
+        let stamp = timestamp > 0 && timestamp <= now ? timestamp : now
+        rawMicrophone.withLock { edge in
+            if edge.enabled { edge.lastInterruption = max(edge.lastInterruption, stamp) }
+        }
+    }
+
+    func microphoneSiriInputUninterrupted(since startedAt: UInt64) -> Bool {
+        rawMicrophone.withLock { $0.lastInterruption < startedAt && $0.lastDown <= startedAt }
+    }
+
+    /// A consumed interruption (Escape or Return) does not pass through handleEvent.
+    /// The physical edge belongs to the tap: main may still be draining input from
+    /// an older gesture when the tap has already seen a newer microphone down.
+    private func interruptMicrophoneSiriGesture(with event: KeyInput) {
+        guard Self.isMicrophoneSiriInterruption(event) else { return }
+        rememberMicrophoneSiriInterruption(event)
+        if microphoneSiriPress != nil || pendingMicrophoneSiriStart != nil {
+            cancelMicrophoneSiriGesture(clearRaw: false)
+        }
+    }
+
+    private func cancelMicrophoneSiriGesture(clearRaw: Bool = true) {
+        pendingMicrophoneSiriStart = nil
+        microphoneSiriWaitingForOutput = false
+        if clearRaw { rawMicrophone.withLock { $0.down = nil } }
+        microphoneSiriGeneration &+= 1
+        microphoneSiriEpoch &+= 1
+        microphoneSiriPress = nil
+        microphoneSiriTimer?.cancel()
+        microphoneSiriTimer = nil
+    }
+#endif
 
     private func dispatchProfileMatch(
         profileId: UUID,
@@ -2900,7 +3760,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             source: source
         ) {
             let releasedAt = releaseTime(event)
-            performHotkeyAction(source: source) { [weak self] in
+            performHotkeyAction(source: source, releasedHotkey: hotkey) { [weak self] in
                 self?.handleProfileKeyUp(profileId: profileId, releasedAt: releasedAt)
             }
         }
@@ -2944,7 +3804,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             source: source
         ) {
             let releasedAt = releaseTime(event)
-            performHotkeyAction(source: source) { [weak self] in
+            performHotkeyAction(source: source, releasedHotkey: hotkey) { [weak self] in
                 self?.handleWorkflowKeyUp(workflowId: workflowId, hotkey: hotkey, behavior: behavior, releasedAt: releasedAt)
             }
         }
@@ -2952,13 +3812,20 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
 
     private func performHotkeyAction(
         source: HotkeyEventSource,
+        releasedHotkey: UnifiedHotkey? = nil,
         _ action: @escaping @Sendable () -> Void
     ) {
+        // Fallback releases must follow any queued tap start. A queued tap
+        // itself keeps its ordering by running actions after storing press state.
         switch source {
         case .eventTap:
             DispatchQueue.main.async(execute: action)
         case .queuedTap:
             queuedTapActions.append(action)
+#if !APPSTORE
+        case .monitor where releasedHotkey?.keyCode == UnifiedHotkey.microphoneKeyCode:
+            DispatchQueue.main.async(execute: action)
+#endif
         case .monitor, .carbon:
             action()
         }
@@ -3020,6 +3887,12 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         hotkey: UnifiedHotkey,
         source: HotkeyEventSource
     ) -> Bool {
+#if !APPSTORE
+        // No Carbon or monitor presses to deduplicate. The press latch handles
+        // repeats and releases; a second distinct press may be a quick stop.
+        if hotkey.keyCode == UnifiedHotkey.microphoneKeyCode { return true }
+#endif
+
         let now = Date()
         recentEventTapDispatches = recentEventTapDispatches.filter {
             now.timeIntervalSince($0.value) < Self.monitorDedupWindow
@@ -3160,6 +4033,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     }
 
     private nonisolated static func supportsCarbonHotkey(_ hotkey: UnifiedHotkey) -> Bool {
+        guard hotkey.keyCode != UnifiedHotkey.microphoneKeyCode else { return false }
 #if APPSTORE
         // Carbon consumes the key, which a listen-only tap cannot, and needs no permission.
         if hotkey.kind == .bareKey, !hotkey.isDoubleTap, hotkey.mouseButton == nil {
@@ -3200,9 +4074,18 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         loadHotkeys()
     }
 
+#if !APPSTORE
+    func observePendingMicrophoneEventForTesting(_ event: NSEvent) {
+        observeMicrophoneTapEdge(KeyInput(event))
+    }
+#endif
+
     @discardableResult
     func processEventForTesting(_ event: NSEvent, source: HotkeyEventSource) -> Bool {
-        handleEvent(KeyInput(event), source: source)
+#if !APPSTORE
+        if source == .eventTap { observePendingMicrophoneEventForTesting(event) }
+#endif
+        return handleEvent(KeyInput(event), source: source)
     }
 
     func processGlobalEventForTesting(_ event: NSEvent) {
@@ -3343,8 +4226,22 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         _ event: KeyInput,
         hotkey: UnifiedHotkey,
         state: inout SlotState,
-        fnTriggerMode: FnTriggerMode
+        fnTriggerMode: FnTriggerMode,
+        microphoneKeyConfigured: Bool
     ) -> (keyDown: Bool, keyUp: Bool, shouldSuppress: Bool) {
+#if APPSTORE
+        // A synced or imported direct-edition binding cannot become active in
+        // the listen-only edition, even if it reaches this matcher.
+        guard hotkey.keyCode != UnifiedHotkey.microphoneKeyCode else { return (false, false, false) }
+#else
+        // Old/imported preferences can contain both bindings. Preserve them on disk,
+        // but do not start a new Fn action before seeing whether F5 follows.
+        // An already-held Fn still gets its release.
+        if microphoneKeyConfigured, hotkey.isFn, !state.fnWasDown, event.type == .flagsChanged,
+           event.modifierFlags.contains(.function) {
+            return (false, false, false)
+        }
+#endif
         // A busy main queue may deliver two distant presses in the same turn.
         // Measure the gesture at the keyboard, just as the filter does.
         let gestureTime = eventTime(event)
@@ -3602,6 +4499,20 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         modifierWasDown: Bool,
         keyWasDown: Bool
     ) -> KeyEventResult {
+#if APPSTORE
+        guard hotkey.keyCode != UnifiedHotkey.microphoneKeyCode else { return .none }
+#else
+        if hotkey.keyCode == UnifiedHotkey.microphoneKeyCode {
+            guard event.type == .keyDown || event.type == .keyUp,
+                  event.keyCode == hotkey.keyCode else { return .none }
+            if event.type == .keyUp { return keyWasDown ? .up : .none }
+            if keyWasDown { return .repeatDown }
+            let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            guard !event.isARepeat, modifiers.rawValue == hotkey.modifierFlags else { return .none }
+            return .down
+        }
+
+#endif
         switch hotkey.kind {
         case .fn:
             guard event.type == .flagsChanged else { return .none }
@@ -4149,6 +5060,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
 
     nonisolated static func menuShortcutDescriptor(for hotkey: UnifiedHotkey) -> MenuShortcutDescriptor? {
         guard !hotkey.isDoubleTap,
+              hotkey.keyCode != UnifiedHotkey.microphoneKeyCode,
               hotkey.mouseButton == nil,
               !hotkey.isFn,
               hotkey.kind == .keyWithModifiers || hotkey.kind == .bareKey,
@@ -4214,6 +5126,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     }
 
     nonisolated static func keyName(for keyCode: UInt16) -> String {
+        if keyCode == UnifiedHotkey.microphoneKeyCode { return String(localized: "Microphone key") }
         // Special keys that don't produce meaningful characters via UCKeyTranslate
         let specialKeys: [UInt16: String] = [
             0x24: "⏎", 0x30: "⇥", 0x31: "␣", 0x33: "⌫", 0x35: "⎋",

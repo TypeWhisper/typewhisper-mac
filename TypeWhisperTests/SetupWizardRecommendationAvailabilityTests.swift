@@ -165,6 +165,17 @@ final class SetupWizardRecommendationAvailabilityTests: XCTestCase {
         )
     }
 
+    func testMicrophoneKeyPreventsTheWizardFromAlsoAssigningFn() {
+        for slot in SetupWizardDefaultHotkey.triggerSlots {
+            let state = SetupWizardDefaultHotkey.resolve(
+                existingTriggerHotkeys: [slot: [.microphoneKey]],
+                conflictingSlot: nil
+            )
+            XCTAssertFalse(state.shouldApply)
+            XCTAssertEqual(state.blockedReason, .existingTriggerHotkey)
+        }
+    }
+
     func testRecommendedHybridFnDoesNotOverrideExistingTriggerHotkey() {
         let state = SetupWizardDefaultHotkey.resolve(
             existingTriggerHotkeys: [
