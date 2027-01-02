@@ -2,6 +2,26 @@ import AppKit
 import Combine
 import SwiftUI
 
+enum LiveSubtitlesTextSize: String, CaseIterable {
+    case small, medium, large
+
+    var layout: (primary: CGFloat, original: CGFloat, panel: NSSize) {
+        switch self {
+        case .small: (18, 12, NSSize(width: 620, height: 150))
+        case .medium: (22, 14, NSSize(width: 760, height: 170))
+        case .large: (30, 19, NSSize(width: 1040, height: 240))
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .small: String(localized: "liveSubtitles.textSize.small")
+        case .medium: String(localized: "liveSubtitles.textSize.medium")
+        case .large: String(localized: "liveSubtitles.textSize.large")
+        }
+    }
+}
+
 /// The subtitle bar. It never takes focus and lets clicks through, so it can sit over
 /// a call or a video. Under a resting pointer it turns solid and can be dragged.
 final class LiveSubtitlesPanel: NSPanel {
@@ -29,7 +49,6 @@ final class LiveSubtitlesPanel: NSPanel {
 
 @MainActor
 final class LiveSubtitlesPanelController {
-    static let panelSize = NSSize(width: 760, height: 170)
     /// Lines older than this leave the bar, and the bar fades out once all have.
     static let lineLifetime: TimeInterval = 8
     /// Pointer rest over the bar before it can be dragged.
@@ -48,6 +67,7 @@ final class LiveSubtitlesPanelController {
     /// The text ran out while the pointer held the bar; it fades once the pointer leaves.
     private var expiredWhileInteractive = false
     private var dragStart: (mouse: NSPoint, origin: NSPoint)?
+    private var sizeSubscription: AnyCancellable?
     private var capturePolicySubscription: AnyCancellable?
 
     init(service: LiveSubtitlesService, defaults: UserDefaults = .standard) {
@@ -62,6 +82,10 @@ final class LiveSubtitlesPanelController {
     func show() {
         let panel = panel ?? makePanel()
         self.panel = panel
+        sizeSubscription = service?.$textSize.removeDuplicates().sink { size in
+            let frame = Self.fittedFrame(from: panel.frame, size: size.layout.panel, screens: NSScreen.screens.map(\.visibleFrame))
+            if let frame { panel.setFrame(frame, display: true) }
+        }
         FloatingPanelSpacePolicy.applyIndicatorCapturePolicy(to: panel, isVisibleInScreenCaptures: isVisibleInScreenCaptures)
         // The setting can change while subtitles run.
         capturePolicySubscription = NotificationCenter.default
@@ -83,6 +107,7 @@ final class LiveSubtitlesPanelController {
     func hide() {
         fadeOutWorkItem?.cancel()
         interactionWorkItem?.cancel()
+        sizeSubscription = nil
         capturePolicySubscription = nil
         removeMouseMonitors()
         setInteractive(false)
@@ -201,7 +226,7 @@ final class LiveSubtitlesPanelController {
     // MARK: Layout
 
     private func makePanel() -> LiveSubtitlesPanel {
-        let panel = LiveSubtitlesPanel(contentRect: NSRect(origin: initialOrigin(), size: Self.panelSize))
+        let panel = LiveSubtitlesPanel(contentRect: initialFrame())
         if let service {
             let view = LiveSubtitlesOverlayView(
                 service: service,
@@ -209,34 +234,57 @@ final class LiveSubtitlesPanelController {
                 onDragEnded: { [weak self] in self?.dragEnded() }
             )
             let hosting = NSHostingView(rootView: view)
-            hosting.frame = NSRect(origin: .zero, size: Self.panelSize)
+            hosting.sizingOptions = []
+            hosting.frame = NSRect(origin: .zero, size: panel.frame.size)
             hosting.autoresizingMask = [.width, .height]
             panel.contentView = hosting
         }
         return panel
     }
 
-    private func initialOrigin() -> NSPoint {
+    private func initialFrame() -> NSRect {
         let screens = NSScreen.screens.map(\.visibleFrame)
+        let size = (service?.textSize ?? .medium).layout.panel
         if let stored = defaults.string(forKey: UserDefaultsKeys.liveSubtitlesPanelOrigin),
-           let origin = Self.restoredOrigin(NSPointFromString(stored), size: Self.panelSize, screens: screens) {
-            return origin
+           let frame = Self.restoredFrame(from: NSPointFromString(stored), size: size, screens: screens) {
+            return frame
         }
         let visible = (NSScreen.main?.visibleFrame ?? screens.first) ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        return NSPoint(x: visible.midX - Self.panelSize.width / 2, y: visible.minY + 40)
+        let origin = NSPoint(x: visible.midX - size.width / 2, y: visible.minY + 40)
+        return Self.fittedFrame(origin: origin, size: size, screen: visible)
     }
 
-    /// A saved position, moved fully onto the screen it overlaps most, or nil when it is
-    /// on no screen any more.
-    nonisolated static func restoredOrigin(_ origin: NSPoint, size: NSSize, screens: [NSRect]) -> NSPoint? {
-        let frame = NSRect(origin: origin, size: size)
+    private nonisolated static var largestPanelSize: NSSize {
+        LiveSubtitlesTextSize.allCases.reduce(NSSize.zero) { largest, textSize in
+            let panel = textSize.layout.panel
+            return NSSize(width: max(largest.width, panel.width), height: max(largest.height, panel.height))
+        }
+    }
+
+    nonisolated static func restoredFrame(from origin: NSPoint, size: NSSize, screens: [NSRect]) -> NSRect? {
+        if let frame = fittedFrame(from: NSRect(origin: origin, size: size), size: size, screens: screens) {
+            return frame
+        }
+        // A partially offscreen drag saved at a larger preset can leave the origin and current size outside the display.
+        let largest = largestPanelSize
+        let probeSize = NSSize(width: max(size.width, largest.width), height: max(size.height, largest.height))
+        guard probeSize != size else { return nil }
+        return fittedFrame(from: NSRect(origin: origin, size: probeSize), size: size, screens: screens)
+    }
+
+    nonisolated static func fittedFrame(from frame: NSRect, size: NSSize, screens: [NSRect]) -> NSRect? {
         let overlaps = screens.map { ($0, $0.intersection(frame)) }.filter { !$0.1.isNull && !$0.1.isEmpty }
         guard let (screen, _) = overlaps.max(by: { $0.1.width * $0.1.height < $1.1.width * $1.1.height }) else {
             return nil
         }
+        return fittedFrame(origin: frame.origin, size: size, screen: screen)
+    }
+
+    private nonisolated static func fittedFrame(origin: NSPoint, size: NSSize, screen: NSRect) -> NSRect {
+        let size = NSSize(width: min(size.width, screen.width), height: min(size.height, screen.height))
         let x = min(max(origin.x, screen.minX), max(screen.minX, screen.maxX - size.width))
         let y = min(max(origin.y, screen.minY), max(screen.minY, screen.maxY - size.height))
-        return NSPoint(x: x, y: y)
+        return NSRect(origin: NSPoint(x: x, y: y), size: size)
     }
 }
 
@@ -281,7 +329,7 @@ struct LiveSubtitlesOverlayView: View {
                 .padding(.vertical, 10)
                 .background(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Color.black.opacity(0.78))
+                        .fill(Color.black.opacity(service.highContrast ? 1 : 0.78))
                 )
                 .gesture(
                     DragGesture(minimumDistance: 2, coordinateSpace: .global)
@@ -302,20 +350,20 @@ struct LiveSubtitlesOverlayView: View {
         VStack(spacing: 2) {
             // A long line keeps its newest words in view.
             Text(primary)
-                .font(.system(size: 22, weight: .semibold))
+                .font(.system(size: service.textSize.layout.primary, weight: .semibold))
                 .foregroundStyle(.white.opacity(line.isFinal ? 1 : 0.8))
                 .lineLimit(2)
                 .truncationMode(.head)
             if service.showsOriginal, line.translation != nil {
                 Text(line.original)
-                    .font(.system(size: 14))
+                    .font(.system(size: service.textSize.layout.original))
                     .foregroundStyle(.white.opacity(0.65))
                     .lineLimit(1)
                     .truncationMode(.head)
             }
         }
         .multilineTextAlignment(.center)
-        .frame(maxWidth: LiveSubtitlesPanelController.panelSize.width - 36)
+        .frame(maxWidth: .infinity)
         .fixedSize(horizontal: false, vertical: true)
     }
 }

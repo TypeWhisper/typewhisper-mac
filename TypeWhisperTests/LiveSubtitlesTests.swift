@@ -195,16 +195,100 @@ final class LiveSubtitlesTests: XCTestCase {
 
         // Fits: kept as it is.
         XCTAssertEqual(
-            LiveSubtitlesPanelController.restoredOrigin(NSPoint(x: 100, y: 40), size: size, screens: [screen]),
+            LiveSubtitlesPanelController.fittedFrame(from: NSRect(origin: NSPoint(x: 100, y: 40), size: size), size: size, screens: [screen])?.origin,
             NSPoint(x: 100, y: 40)
         )
         // One pixel on the screen: moved fully onto it.
         XCTAssertEqual(
-            LiveSubtitlesPanelController.restoredOrigin(NSPoint(x: 1439, y: 40), size: size, screens: [screen]),
+            LiveSubtitlesPanelController.fittedFrame(from: NSRect(origin: NSPoint(x: 1439, y: 40), size: size), size: size, screens: [screen])?.origin,
             NSPoint(x: 680, y: 40)
         )
         // On a screen that is gone: no saved position.
-        XCTAssertNil(LiveSubtitlesPanelController.restoredOrigin(NSPoint(x: 3000, y: 40), size: size, screens: [screen]))
+        XCTAssertNil(LiveSubtitlesPanelController.fittedFrame(from: NSRect(origin: NSPoint(x: 3000, y: 40), size: size), size: size, screens: [screen])?.origin)
+    }
+
+    @MainActor
+    func testAppearanceDefaultsAndPersistence() throws {
+        let suite = "LiveSubtitlesTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func makeService() -> LiveSubtitlesService {
+            LiveSubtitlesService(modelManager: ModelManagerService(), translator: HeldTranslator(), defaults: defaults)
+        }
+
+        let service = makeService()
+        XCTAssertEqual(service.textSize, .medium)
+        XCTAssertFalse(service.highContrast)
+        defaults.set("unknown", forKey: UserDefaultsKeys.liveSubtitlesTextSize)
+        XCTAssertEqual(makeService().textSize, .medium)
+
+        service.textSize = .large
+        service.highContrast = true
+        let reopened = makeService()
+        XCTAssertEqual(reopened.textSize, .large)
+        XCTAssertTrue(reopened.highContrast)
+    }
+
+    func testGrowingAtTopRightStaysOnSecondaryDisplay() throws {
+        let secondary = NSRect(x: -1280, y: 0, width: 1280, height: 800)
+        let neighbor = NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let medium = LiveSubtitlesTextSize.medium.layout.panel
+        XCTAssertEqual(medium, NSSize(width: 760, height: 170))
+        let oldFrame = NSRect(x: secondary.maxX - medium.width, y: secondary.maxY - medium.height,
+                              width: medium.width, height: medium.height)
+        let large = LiveSubtitlesTextSize.large.layout.panel
+        let frame = try XCTUnwrap(LiveSubtitlesPanelController.fittedFrame(from: oldFrame, size: large, screens: [neighbor, secondary]))
+        XCTAssertEqual(frame.size, large)
+        XCTAssertEqual(frame.maxX, secondary.maxX)
+        XCTAssertEqual(frame.maxY, secondary.maxY)
+        XCTAssertTrue(secondary.contains(frame))
+    }
+
+    func testLargePanelFitsNarrowDisplayBeforeOverlappingNeighbor() throws {
+        let narrow = NSRect(x: -500, y: 0, width: 500, height: 800)
+        let neighbor = NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let previous = NSRect(x: -500, y: 40, width: 500, height: 170)
+        let large = LiveSubtitlesTextSize.large.layout.panel
+        XCTAssertEqual(large.width, 1040)
+        let frame = try XCTUnwrap(LiveSubtitlesPanelController.fittedFrame(from: previous, size: large, screens: [neighbor, narrow]))
+        XCTAssertEqual(frame.width, narrow.width)
+        XCTAssertEqual(frame.height, large.height)
+        XCTAssertTrue(narrow.contains(frame))
+    }
+
+    func testRestoringSavedPositionStraddlingSeamPrefersMajorityOverlapDisplay() throws {
+        let left = NSRect(x: -1280, y: 0, width: 1280, height: 800)
+        let right = NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let medium = LiveSubtitlesTextSize.medium.layout.panel
+        // Origin is inside `left`, but 660 of 760 pt sit on `right`.
+        let savedOrigin = NSPoint(x: -100, y: 40)
+
+        let frame = try XCTUnwrap(
+            LiveSubtitlesPanelController.restoredFrame(from: savedOrigin, size: medium, screens: [left, right])
+        )
+        XCTAssertEqual(frame.origin, NSPoint(x: 0, y: 40))
+        XCTAssertEqual(frame.size, medium)
+        XCTAssertTrue(right.contains(frame))
+    }
+
+    func testRestoringPartiallyOffscreenSavedPositionFallsBackToLargestPreset() throws {
+        let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let small = LiveSubtitlesTextSize.small.layout.panel
+        // Origin was dragged off the left edge while Large (1040x240) still overlapped the screen,
+        // then restored after switching to Small (620x150).
+        let savedOrigin = NSPoint(x: -800, y: 40)
+
+        let frame = try XCTUnwrap(
+            LiveSubtitlesPanelController.restoredFrame(from: savedOrigin, size: small, screens: [screen])
+        )
+        XCTAssertEqual(frame.origin, NSPoint(x: 0, y: 40))
+        XCTAssertEqual(frame.size, small)
+        XCTAssertTrue(screen.contains(frame))
+
+        // On a screen that is gone: no saved position.
+        XCTAssertNil(
+            LiveSubtitlesPanelController.restoredFrame(from: NSPoint(x: 3000, y: 40), size: small, screens: [screen])
+        )
     }
 
     func testTargetLanguageFollowsTheSystemUnlessSet() {

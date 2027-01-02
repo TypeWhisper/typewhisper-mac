@@ -589,6 +589,12 @@ final class LiveSubtitlesService: ObservableObject {
     @Published var engineChoice: String? {
         didSet { defaults.set(engineChoice, forKey: UserDefaultsKeys.liveSubtitlesEngine) }
     }
+    @Published var textSize: LiveSubtitlesTextSize {
+        didSet { defaults.set(textSize.rawValue, forKey: UserDefaultsKeys.liveSubtitlesTextSize) }
+    }
+    @Published var highContrast: Bool {
+        didSet { defaults.set(highContrast, forKey: UserDefaultsKeys.liveSubtitlesHighContrast) }
+    }
     @Published var showsOriginal: Bool {
         didSet { defaults.set(showsOriginal, forKey: UserDefaultsKeys.liveSubtitlesShowOriginal) }
     }
@@ -654,6 +660,9 @@ final class LiveSubtitlesService: ObservableObject {
         self.targetLanguageSetting = defaults.string(forKey: UserDefaultsKeys.liveSubtitlesTargetLanguage)
         self.spokenLanguage = defaults.string(forKey: UserDefaultsKeys.liveSubtitlesSpokenLanguage)
         self.engineChoice = defaults.string(forKey: UserDefaultsKeys.liveSubtitlesEngine)
+        self.textSize = defaults.string(forKey: UserDefaultsKeys.liveSubtitlesTextSize)
+            .flatMap(LiveSubtitlesTextSize.init(rawValue:)) ?? .medium
+        self.highContrast = defaults.bool(forKey: UserDefaultsKeys.liveSubtitlesHighContrast)
         self.showsOriginal = defaults.object(forKey: UserDefaultsKeys.liveSubtitlesShowOriginal) as? Bool ?? true
     }
 
