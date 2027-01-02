@@ -72,6 +72,10 @@ struct HotkeySettingsView: View {
                     title: String(localized: "Toggle"),
                     subtitle: String(localized: "Press to start, press again to stop.")
                 )
+
+                #if !APPSTORE
+                MicrophoneKeyPicker()
+                #endif
             }
 
                 #endif
@@ -187,6 +191,79 @@ struct HotkeySettingsView: View {
         return groups
     }
 }
+
+#if !APPSTORE
+/// Only the direct edition can suppress the system's dictation action.
+struct MicrophoneKeyPicker: View {
+    @ObservedObject private var dictation = DictationViewModel.shared
+    @ObservedObject private var hotkeys = ServiceContainer.shared.hotkeyService
+    /// During setup the mode cards already choose how recording works.
+    var setupMode: HotkeySlotType? = nil
+
+    var body: some View {
+        let selection = hotkeys.microphoneKeySlot
+        let conflict = hotkeys.microphoneKeyConflict
+        let needsPermission = dictation.needsAccessibilityPermission
+        let canAssign = !needsPermission && conflict == nil
+
+        VStack(alignment: .leading, spacing: 4) {
+            Group {
+                if let setupMode {
+                    Toggle(String(localized: "Use the microphone key"), isOn: Binding(
+                        get: { hotkeys.microphoneKeySlot != nil },
+                        set: { dictation.setMicrophoneKeySlot($0 ? setupMode : nil) }
+                    ))
+                    .onChange(of: setupMode) { previous, next in
+                        if hotkeys.microphoneKeySlot == previous {
+                            dictation.setMicrophoneKeySlot(next)
+                        }
+                    }
+                } else {
+                    Picker(String(localized: "Microphone key"), selection: Binding(
+                        get: { hotkeys.microphoneKeySlot },
+                        set: { dictation.setMicrophoneKeySlot($0) }
+                    )) {
+                        Text(String(localized: "Off")).tag(nil as HotkeySlotType?)
+                        Group {
+                            Text(String(localized: "Hybrid")).tag(HotkeySlotType.hybrid as HotkeySlotType?)
+                            Text(String(localized: "Push-to-Talk")).tag(HotkeySlotType.pushToTalk as HotkeySlotType?)
+                            Text(String(localized: "Toggle")).tag(HotkeySlotType.toggle as HotkeySlotType?)
+                        }
+                        .disabled(!canAssign)
+                    }
+                    .pickerStyle(.menu)
+                }
+            }
+            .disabled(hotkeys.currentMode != nil || (selection == nil && !canAssign))
+
+            if needsPermission {
+                Text(String(localized: "The microphone key requires Accessibility access."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button(String(localized: "Grant Access")) { dictation.requestAccessibilityPermission() }
+                    .buttonStyle(.link)
+            } else {
+                Text(hint(for: conflict))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func hint(for conflict: HotkeyService.MicrophoneKeyConflict?) -> String {
+        switch conflict {
+        case .assigned:
+            String(localized: "The microphone key is assigned to another shortcut. Remove that assignment first.")
+        case .fn:
+            String(localized: "Remove the standalone Fn shortcut first so Fn + F5 stays available.")
+        case nil:
+            String(localized: "On supported keyboards, the microphone key starts TypeWhisper instead of Apple Dictation. With the default layout, Fn + this key still sends F5. Globe may also trigger this shortcut if set to Dictation.")
+        }
+    }
+}
+#endif
 
 /// The shortcuts of one module's hotkey action, recorded like those of a slot.
 private struct ModuleHotkeyActionRecorder: View {

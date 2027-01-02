@@ -4784,6 +4784,12 @@ final class DictationViewModel: ObservableObject {
     func reloadHotkeysFromDefaults() { settingsHandler.reloadHotkeysFromDefaults() }
     func isHotkeyAssigned(_ hotkey: UnifiedHotkey, excluding: HotkeySlotType) -> HotkeySlotType? { settingsHandler.isHotkeyAssigned(hotkey, excluding: excluding) }
 
+#if !APPSTORE
+    func setMicrophoneKeySlot(_ slot: HotkeySlotType?) {
+        if hotkeyService.setMicrophoneKeySlot(slot) { hotkeyLabelsVersion += 1 }
+    }
+#endif
+
     private static func loadHotkeyLabel(for slotType: HotkeySlotType) -> String {
         DictationSettingsHandler.loadHotkeyLabel(for: slotType)
     }

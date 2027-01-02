@@ -24210,6 +24210,721 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         super.tearDown()
     }
 
+    #if !APPSTORE
+    @MainActor
+    func testMicrophoneKeyIsNotFnOrF5AndNormalizesTheSystemFnFlag() throws {
+        let mic = UnifiedHotkey(keyCode: 0xB0, modifierFlags: NSEvent.ModifierFlags.function.rawValue, isFn: false)
+        XCTAssertEqual(mic, .microphoneKey)
+        XCTAssertEqual(mic.kind, .bareKey)
+        XCTAssertFalse(mic.conflicts(with: fnHotkey()))
+        XCTAssertFalse(mic.conflicts(with: UnifiedHotkey(keyCode: 0x60, modifierFlags: 0, isFn: false)))
+        XCTAssertFalse(HotkeyService.supportsCarbonHotkeyForTesting(mic))
+        XCTAssertNil(HotkeyService.menuShortcutDescriptor(for: mic))
+        let legacy = Data(#"{"keyCode":176,"modifierFlags":8388608,"isFn":false}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(UnifiedHotkey.self, from: legacy), mic)
+    }
+
+    @MainActor
+    func testMicrophoneKeyMovesBetweenModesWithoutReplacingOtherShortcutsAndPersistsOff() throws {
+        try withCleanHotkeyDefaults {
+            let service = HotkeyService()
+            defer { service.suspendMonitoring() }
+            let other = bareSpaceHotkey()
+            service.setHotkeyForTesting(other, for: .hybrid)
+            XCTAssertNil(service.microphoneKeySlot)
+            XCTAssertTrue(service.setMicrophoneKeySlot(.hybrid))
+            XCTAssertEqual(service.hotkeys(for: .hybrid), [other, .microphoneKey])
+            XCTAssertTrue(service.setMicrophoneKeySlot(.pushToTalk))
+            XCTAssertEqual(service.hotkeys(for: .hybrid), [other])
+
+            let restored = HotkeyService()
+            restored.loadHotkeysForTesting()
+            XCTAssertEqual(restored.microphoneKeySlot, .pushToTalk)
+            XCTAssertTrue(restored.setMicrophoneKeySlot(nil))
+            service.loadHotkeysForTesting()
+            XCTAssertNil(service.microphoneKeySlot)
+            XCTAssertEqual(service.hotkeys(for: .hybrid), [other])
+            XCTAssertTrue(service.hotkeys(for: .pushToTalk).isEmpty)
+        }
+    }
+
+    @MainActor
+    func testMicrophonePresetResolvesImportedDuplicateSlotsWithoutRemovingOtherKeys() throws {
+        for target: HotkeySlotType? in [nil, .toggle, .pushToTalk, .hybrid] {
+            try withCleanHotkeyDefaults {
+                let service = microphoneKeyService()
+                defer { service.suspendMonitoring() }
+                let space = bareSpaceHotkey()
+                let ptt = try JSONEncoder().encode([space, .microphoneKey])
+                let toggle = try JSONEncoder().encode([UnifiedHotkey.microphoneKey])
+                UserDefaults.standard.set(ptt, forKey: HotkeySlotType.pushToTalk.hotkeysDefaultsKey)
+                UserDefaults.standard.set(toggle, forKey: HotkeySlotType.toggle.hotkeysDefaultsKey)
+                service.loadHotkeysForTesting()
+                XCTAssertTrue(service.setMicrophoneKeySlot(target))
+                service.loadHotkeysForTesting()
+                XCTAssertEqual(service.microphoneKeySlot, target)
+                XCTAssertEqual(service.hotkeys(for: .pushToTalk), target == .pushToTalk ? [space, .microphoneKey] : [space])
+                XCTAssertEqual(service.hotkeys(for: .toggle), target == .toggle ? [.microphoneKey] : [])
+                XCTAssertEqual(service.hotkeys(for: .hybrid), target == .hybrid ? [.microphoneKey] : [])
+                XCTAssertFalse(service.setMicrophoneKeySlot(target), "A repeated selection is a no-op.")
+            }
+        }
+    }
+
+    @MainActor
+    func testMicrophoneKeyDoesNotStealFnActionOrWorkflowAssignments() throws {
+        try withCleanHotkeyDefaults {
+            let service = HotkeyService()
+            service.accessibilityTrustedProvider = { false }
+            defer { service.suspendMonitoring() }
+            XCTAssertFalse(service.setMicrophoneKeySlot(.recorderToggle))
+            service.setHotkeyForTesting(fnHotkey(), for: .hybrid)
+            XCTAssertEqual(service.microphoneKeyConflict, .fn)
+            XCTAssertFalse(service.setMicrophoneKeySlot(.toggle))
+            XCTAssertEqual(service.hotkeys(for: .hybrid), [fnHotkey()])
+
+            service.setHotkeysForTesting([], for: .hybrid)
+            service.setHotkeyForTesting(.microphoneKey, for: .askHistory)
+            XCTAssertEqual(service.microphoneKeyConflict, .assigned)
+            XCTAssertFalse(service.setMicrophoneKeySlot(.toggle))
+            XCTAssertEqual(service.hotkeys(for: .askHistory), [.microphoneKey])
+
+            service.setHotkeysForTesting([], for: .askHistory)
+            let id = UUID()
+            service.registerWorkflowHotkeys([(id: id, hotkey: .microphoneKey, behavior: .startDictation)])
+            XCTAssertFalse(service.setMicrophoneKeySlot(.toggle))
+            XCTAssertEqual(service.isHotkeyAssignedToWorkflow(.microphoneKey, excludingWorkflowId: nil), id)
+        }
+    }
+
+    @MainActor
+    func testRecorderCannotArmBothStandaloneFnAndTheMicrophoneKey() throws {
+        try withCleanHotkeyDefaults {
+            let service = microphoneKeyService()
+            defer { service.suspendMonitoring() }
+            let fn = fnHotkey(), other = bareSpaceHotkey()
+            service.setHotkeyForTesting(other, for: .pushToTalk)
+            XCTAssertTrue(service.setMicrophoneKeySlot(.hybrid))
+            service.appendHotkey(fn, for: .hybrid)
+            service.replaceHotkey(other, with: fn, for: .pushToTalk)
+            service.updateHotkey(fn, for: .toggle)
+            XCTAssertEqual(service.hotkeys(for: .hybrid), [.microphoneKey])
+            XCTAssertEqual(service.hotkeys(for: .pushToTalk), [other])
+            XCTAssertTrue(service.hotkeys(for: .toggle).isEmpty)
+            // Replacing the sole opposing assignment, unlike appending, is valid.
+            service.replaceHotkey(.microphoneKey, with: fn, for: .hybrid)
+            XCTAssertEqual(service.hotkeys(for: .hybrid), [fn])
+            service.appendHotkey(.microphoneKey, for: .pushToTalk)
+            XCTAssertEqual(service.hotkeys(for: .pushToTalk), [other])
+            service.replaceHotkey(fn, with: .microphoneKey, for: .hybrid)
+            XCTAssertEqual(service.hotkeys(for: .hybrid), [.microphoneKey])
+        }
+    }
+
+    @MainActor
+    func testFnF5ValidationIncludesWorkflowDraftsAndModuleActions() throws {
+        try withCleanHotkeyDefaults {
+            let service = microphoneKeyService(), id = UUID(), action = UUID().uuidString
+            defer {
+                UserDefaults.standard.removeObject(forKey: HotkeyService.moduleActionDefaultsKey(for: action))
+                service.suspendMonitoring()
+            }
+            service.registerModuleHotkeyActions([action])
+            service.registerWorkflowHotkeys([(id: id, hotkey: .microphoneKey, behavior: .startDictation)])
+            XCTAssertTrue(service.fnF5Conflict(adding: [fnHotkey()]))
+            XCTAssertFalse(service.fnF5Conflict(adding: [fnHotkey()], excludingWorkflowId: id))
+            XCTAssertTrue(service.fnF5Conflict(adding: [fnHotkey(), .microphoneKey], excludingWorkflowId: id))
+            service.setHotkeys([fnHotkey()], forModuleAction: action)
+            XCTAssertTrue(service.hotkeys(forModuleAction: action).isEmpty)
+            service.registerWorkflowHotkeys([])
+            service.setHotkeys([fnHotkey()], forModuleAction: action)
+            XCTAssertEqual(service.hotkeys(forModuleAction: action), [fnHotkey()])
+            service.appendHotkey(.microphoneKey, for: .hybrid)
+            XCTAssertNil(service.microphoneKeySlot)
+        }
+    }
+
+    @MainActor
+    func testImportedFnAndMicrophoneBindingsPreserveF5WithoutRewritingPreferences() async throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        var starts = 0
+        service.onDictationStart = { _ in starts += 1 }
+        try withCleanHotkeyDefaults {
+            let saved = try JSONEncoder().encode([fnHotkey()])
+            UserDefaults.standard.set(saved, forKey: HotkeySlotType.pushToTalk.hotkeysDefaultsKey)
+            UserDefaults.standard.set(try JSONEncoder().encode([UnifiedHotkey.microphoneKey]),
+                                      forKey: HotkeySlotType.hybrid.hotkeysDefaultsKey)
+            service.loadHotkeysForTesting()
+            for event in [try makeFlagsChangedEvent(keyCode: 0x3F, modifierFlags: [.function]),
+                          try makeKeyboardEvent(keyCode: 0x60, keyDown: true, flags: [.maskSecondaryFn]),
+                          try makeKeyboardEvent(keyCode: 0x60, keyDown: false, flags: [.maskSecondaryFn]),
+                          try makeFlagsChangedEvent(keyCode: 0x3F, modifierFlags: [])] {
+                XCTAssertFalse(service.processEventForTesting(event, source: .eventTap))
+            }
+            XCTAssertEqual(service.hotkeys(for: .pushToTalk), [fnHotkey()])
+            let decoded = try JSONDecoder().decode([UnifiedHotkey].self, from: XCTUnwrap(
+                UserDefaults.standard.data(forKey: HotkeySlotType.pushToTalk.hotkeysDefaultsKey)))
+            XCTAssertEqual(decoded, [fnHotkey()])
+        }
+        await drainMicrophoneKeyActions()
+        XCTAssertEqual(starts, 0)
+    }
+
+    @MainActor
+    func testMicrophoneKeyLeavesF5ModifiedAndUnownedEventsAlone() async throws {
+        let service = microphoneKeyService()
+        let down = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [.maskSecondaryFn])
+        XCTAssertFalse(service.processEventForTesting(down, source: .eventTap))
+        service.setHotkeyForTesting(.microphoneKey, for: .pushToTalk)
+        for flags: CGEventFlags in [[], [.maskSecondaryFn]] {
+            for pressed in [true, false] {
+                let f5 = try makeKeyboardEvent(keyCode: 0x60, keyDown: pressed, flags: flags)
+                XCTAssertFalse(service.processEventForTesting(f5, source: .eventTap))
+            }
+        }
+        for flag: CGEventFlags in [.maskShift, .maskControl, .maskAlternate, .maskCommand] {
+            let chord = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [flag, .maskSecondaryFn])
+            XCTAssertFalse(service.processEventForTesting(chord, source: .eventTap))
+            XCTAssertFalse(service.processEventForTesting(try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: []), source: .eventTap))
+        }
+        let repeatOnly = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [], isRepeat: true)
+        XCTAssertFalse(service.processEventForTesting(repeatOnly, source: .eventTap))
+        await drainMicrophoneKeyActions()
+        XCTAssertNil(service.currentMode)
+    }
+
+    @MainActor
+    func testMicrophoneKeyFilterSuppressesAndQueuesTwoDistinctPressesInOrder() throws {
+        for slot: HotkeySlotType in [.toggle, .pushToTalk] {
+            let service = microphoneKeyService()
+            service.setHotkeyForTesting(.microphoneKey, for: slot)
+            var transitions: [String] = []
+            service.onDictationStart = { _ in transitions.append("start") }
+            service.onDictationStop = { transitions.append("stop") }
+            for offset in [-1.0, -0.5] {
+                XCTAssertTrue(service.decideEventTapEventForTesting(
+                    try tapKey(0xB0, down: true, flags: .maskSecondaryFn, at: offset)))
+                XCTAssertTrue(service.decideEventTapEventForTesting(
+                    try tapKey(0xB0, down: false, at: offset + 0.1)))
+            }
+            runMainQueue()
+            XCTAssertEqual(transitions, slot == .toggle ? ["start", "stop"] : ["start", "stop", "start", "stop"])
+        }
+    }
+
+    @MainActor
+    func testMicrophoneKeyFilterDoesNotAdoptPressDeliveredToMacOS() throws {
+        let service = microphoneKeyService()
+        service.setHotkeyForTesting(.microphoneKey, for: .pushToTalk)
+        var transitions: [String] = []
+        service.onDictationStart = { _ in transitions.append("start") }
+        service.onDictationStop = { transitions.append("stop") }
+        nonisolated(unsafe) let press = try tapKey(0xB0, down: true, at: -0.3)
+        service.withTapFilterLockedForTesting {
+            XCTAssertFalse(service.decideEventTapEventForTesting(press))
+        }
+        let repeated = try tapKey(0xB0, down: true, at: -0.2)
+        repeated.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
+        XCTAssertFalse(service.decideEventTapEventForTesting(repeated))
+        XCTAssertFalse(service.decideEventTapEventForTesting(try tapKey(0xB0, down: false, at: -0.1)))
+        runMainQueue()
+        XCTAssertTrue(transitions.isEmpty)
+    }
+
+    @MainActor
+    func testFreshMicrophoneTapAfterLostReleaseStopsPlainToggleDictation() throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        var actions: [String] = []
+        service.onDictationStart = { _ in actions.append("start") }
+        service.onDictationStop = { actions.append("stop") }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true, at: -1)))
+        runMainQueue()
+        XCTAssertEqual(actions, ["start"])
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true, at: -0.1)))
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: false, at: -0.05)))
+        runMainQueue()
+        XCTAssertEqual(actions, ["start", "stop"])
+    }
+
+    @MainActor
+    func testImportedBareMicrophoneRunsOnlyItsDisplayedModeBeforeOpeningSettings() async throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        let other = bareSpaceHotkey()
+        try withCleanHotkeyDefaults {
+            let defaults = UserDefaults.standard
+            defaults.set(try JSONEncoder().encode([other, .microphoneKey]), forKey: HotkeySlotType.hybrid.hotkeysDefaultsKey)
+            defaults.set(try JSONEncoder().encode([UnifiedHotkey.microphoneKey]), forKey: HotkeySlotType.toggle.hotkeysDefaultsKey)
+            service.loadHotkeysForTesting()
+            XCTAssertEqual(service.microphoneKeySlot, .hybrid)
+            // The import is not silently rewritten. The user can explicitly reassign the preset later.
+            XCTAssertEqual(service.hotkeys(for: .hybrid), [other, .microphoneKey])
+            XCTAssertEqual(service.hotkeys(for: .toggle), [.microphoneKey])
+            let saved = try XCTUnwrap(defaults.data(forKey: HotkeySlotType.toggle.hotkeysDefaultsKey))
+            XCTAssertEqual(try JSONDecoder().decode([UnifiedHotkey].self, from: saved), [.microphoneKey])
+        }
+        var actions: [String] = []
+        service.onDictationStart = { _ in actions.append("start") }
+        service.onDictationStop = { actions.append("stop") }
+        for expected in [["start"], ["start", "stop"]] {
+            for down in [true, false] {
+                let event = try makeKeyboardEvent(keyCode: 0xB0, keyDown: down, flags: [])
+                XCTAssertTrue(service.decideEventTapEventForTesting(try XCTUnwrap(event.cgEvent)))
+                await drainMicrophoneKeyActions()
+            }
+            XCTAssertEqual(actions, expected)
+        }
+    }
+
+    @MainActor
+    func testImportedDoubleTapCannotAlsoDispatchOverTheOrdinaryMicrophonePreset() async throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        let double = UnifiedHotkey(keyCode: 0xB0, modifierFlags: 0, isFn: false, isDoubleTap: true)
+        service.setHotkeyForTesting(double, for: .hybrid)
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        var actions: [String] = []
+        service.onDictationStart = { _ in actions.append("start") }
+        service.onDictationStop = { actions.append("stop") }
+        XCTAssertEqual(service.microphoneKeySlot, .toggle)
+        for down in [true, false, true, false] {
+            let event = try makeKeyboardEvent(keyCode: 0xB0, keyDown: down, flags: [])
+            XCTAssertTrue(service.decideEventTapEventForTesting(try XCTUnwrap(event.cgEvent)))
+            await drainMicrophoneKeyActions()
+        }
+        XCTAssertEqual(actions, ["start", "stop"])
+        XCTAssertEqual(service.hotkeys(for: .hybrid), [double])
+    }
+
+    @MainActor
+    func testDuplicateBareMicrophoneWorkflowNeverRunsAlongsideItsGlobalSlot() async throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        let id = UUID()
+        service.registerWorkflowHotkeys([(id, .microphoneKey, .startDictation, .toggle)])
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        var actions: [String] = []
+        service.onDictationStart = { _ in actions.append("global") }
+        service.onWorkflowDictationStart = { _, _ in actions.append("workflow") }
+        service.onDictationStop = { actions.append("stop") }
+        XCTAssertEqual(service.microphoneKeyConflict, .assigned)
+        for down in [true, false] {
+            let event = try makeKeyboardEvent(keyCode: 0xB0, keyDown: down, flags: [])
+            XCTAssertTrue(service.decideEventTapEventForTesting(try XCTUnwrap(event.cgEvent)))
+            await drainMicrophoneKeyActions()
+        }
+        XCTAssertEqual(actions, ["global"])
+    }
+
+    @MainActor
+    func testDuplicateWorkflowMicrophoneOwnerIsStableAcrossRegistrationOrders() async throws {
+        let first = try XCTUnwrap(UUID(uuidString: "00000000-0000-0000-0000-000000000001"))
+        let second = try XCTUnwrap(UUID(uuidString: "00000000-0000-0000-0000-000000000002"))
+        for order in [[first, second, first], [second, first, first]] {
+            let service = microphoneKeyService()
+            defer { service.suspendMonitoring() }
+            service.registerWorkflowHotkeys(order.map { ($0, .microphoneKey, .startDictation, .toggle) })
+            service.setHotkeysForTesting([], for: .toggle)
+            var owners: [UUID] = []
+            var stops = 0
+            service.onWorkflowDictationStart = { id, _ in owners.append(id) }
+            service.onDictationStop = { stops += 1 }
+            for down in [true, false] {
+                let event = try makeKeyboardEvent(keyCode: 0xB0, keyDown: down, flags: [])
+                XCTAssertTrue(service.decideEventTapEventForTesting(try XCTUnwrap(event.cgEvent)))
+                await drainMicrophoneKeyActions()
+            }
+            XCTAssertEqual(owners, [first])
+            XCTAssertEqual(stops, 0)
+        }
+    }
+
+    @MainActor
+    func testSyncedDuplicateDoesNotTakeTheHeldMicrophoneReleaseFromARecordingWorkflow() async throws {
+        let added = try XCTUnwrap(UUID(uuidString: "00000000-0000-0000-0000-000000000001"))
+        let original = try XCTUnwrap(UUID(uuidString: "00000000-0000-0000-0000-000000000002"))
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        service.registerWorkflowHotkeys([(original, .microphoneKey, .startDictation, .pushToTalk)])
+        service.setHotkeysForTesting([], for: .toggle)
+        var actions: [String] = []
+        service.onWorkflowDictationStart = { id, _ in actions.append(id == original ? "original" : "added") }
+        service.onDictationStop = { actions.append("stop") }
+        func send(_ down: Bool) async throws {
+            let event = try makeKeyboardEvent(keyCode: 0xB0, keyDown: down, flags: [])
+            XCTAssertTrue(service.decideEventTapEventForTesting(try XCTUnwrap(event.cgEvent)))
+            await drainMicrophoneKeyActions()
+        }
+        try await send(true)
+        service.registerWorkflowHotkeys([
+            (original, .microphoneKey, .startDictation, .pushToTalk),
+            (added, .microphoneKey, .startDictation, .pushToTalk),
+        ])
+        service.setHotkeysForTesting([], for: .toggle)
+        try await send(false)
+        XCTAssertNil(service.currentMode)
+        try await send(true)
+        try await send(false)
+        XCTAssertEqual(actions, ["original", "stop", "added", "stop"])
+    }
+
+    @MainActor
+    func testPausingOrRemovingAMicrophoneWorkflowFinishesOnlyAHeldRecording() async throws {
+        for mode in [WorkflowHotkeyRecordingMode.pushToTalk, .toggle] {
+            for pause in [true, false] {
+                let service = microphoneKeyService()
+                defer { service.suspendMonitoring() }
+                service.dictationHotkeysPaused = false
+                service.registerWorkflowHotkeys([(UUID(), .microphoneKey, .startDictation, mode)])
+                service.setHotkeysForTesting([], for: .toggle)
+                var actions: [String] = []
+                service.onWorkflowDictationStart = { _, _ in actions.append("start") }
+                service.onDictationStop = { actions.append("stop") }
+                let down = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [])
+                XCTAssertTrue(service.decideEventTapEventForTesting(try XCTUnwrap(down.cgEvent)))
+                await drainMicrophoneKeyActions()
+                if pause {
+                    service.dictationHotkeysPaused = true
+                } else {
+                    service.registerWorkflowHotkeys([])
+                }
+                let up = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [])
+                _ = service.decideEventTapEventForTesting(try XCTUnwrap(up.cgEvent))
+                await drainMicrophoneKeyActions()
+                XCTAssertEqual(actions, mode == .pushToTalk ? ["start", "stop"] : ["start"])
+                XCTAssertEqual(service.currentMode, mode == .pushToTalk ? nil : .toggle)
+            }
+        }
+    }
+
+    @MainActor
+    func testOwnedMicrophoneReleaseStaysSuppressedAcrossHealthyMonitorRebuild() async throws {
+        for rebuild in ["reload", "edit", "workflow"] {
+            let service = microphoneKeyService()
+            // Suppressed system microphone events do not have to appear in the
+            // combined session key-state bitmap. Exercise the actual tap setup
+            // reconciliation without installing a physical event tap.
+            service.accessibilityTrustedProvider = { true }
+            service.failEventTapCreationForTesting = true
+            service.keyStateProvider = { _ in false }
+            defer { service.suspendMonitoring() }
+            let original = UUID()
+            let other = UUID()
+            try withCleanHotkeyDefaults {
+                if rebuild == "workflow" {
+                    service.registerWorkflowHotkeys([(original, .microphoneKey, .startDictation, .pushToTalk)])
+                } else {
+                    UserDefaults.standard.set(try JSONEncoder().encode([UnifiedHotkey.microphoneKey]),
+                                              forKey: HotkeySlotType.pushToTalk.hotkeysDefaultsKey)
+                    service.loadHotkeysForTesting()
+                }
+            }
+            var actions: [String] = []
+            service.onDictationStart = { _ in actions.append("start") }
+            service.onWorkflowDictationStart = { _, _ in actions.append("start") }
+            service.onDictationStop = { actions.append("stop") }
+            func send(_ down: Bool) async throws {
+                let event = try makeKeyboardEvent(keyCode: 0xB0, keyDown: down, flags: [])
+                XCTAssertTrue(service.decideEventTapEventForTesting(try XCTUnwrap(event.cgEvent)), rebuild)
+                await drainMicrophoneKeyActions()
+            }
+            try await send(true)
+            XCTAssertEqual(actions, ["start"])
+            try withCleanHotkeyDefaults {
+                switch rebuild {
+                case "reload":
+                    UserDefaults.standard.set(try JSONEncoder().encode([UnifiedHotkey.microphoneKey]),
+                                              forKey: HotkeySlotType.pushToTalk.hotkeysDefaultsKey)
+                    service.reloadHotkeysFromDefaults()
+                case "edit":
+                    service.appendHotkey(bareSpaceHotkey(), for: .pushToTalk)
+                default:
+                    service.registerWorkflowHotkeys([
+                        (original, .microphoneKey, .startDictation, .pushToTalk),
+                        (other, .microphoneKey, .startDictation, .pushToTalk)
+                    ])
+                }
+            }
+            try await send(false)
+            XCTAssertEqual(actions, ["start", "stop"])
+            XCTAssertNil(service.currentMode)
+            try await send(true)
+            try await send(false)
+            XCTAssertEqual(actions, ["start", "stop", "start", "stop"])
+        }
+    }
+
+    @MainActor
+    func testUnhealthyMonitorRebuildStillDiscardsStaleMicrophoneFilterState() async throws {
+        let service = microphoneKeyService()
+        service.accessibilityTrustedProvider = { true }
+        service.failEventTapCreationForTesting = true
+        service.keyStateProvider = { _ in false }
+        defer { service.suspendMonitoring() }
+        service.setHotkeyForTesting(.microphoneKey, for: .pushToTalk)
+        let down = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [])
+        XCTAssertTrue(service.decideEventTapEventForTesting(try XCTUnwrap(down.cgEvent)))
+        await drainMicrophoneKeyActions()
+        // The existing suppressing tap is no longer healthy. Its physical
+        // press state may have been lost during the outage; don't retain it.
+        service.externalKeySuppressionAvailableOverride = false
+        try withCleanHotkeyDefaults {
+            service.appendHotkey(bareSpaceHotkey(), for: .pushToTalk)
+        }
+        let up = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [])
+        XCTAssertFalse(service.decideEventTapEventForTesting(try XCTUnwrap(up.cgEvent)))
+        await drainMicrophoneKeyActions()
+        XCTAssertNil(service.currentMode)
+    }
+
+    @MainActor
+    func testReloadAndSameSlotEditPreserveAHeldGlobalMicrophoneRecording() async throws {
+        for mode in [HotkeySlotType.pushToTalk, .hybrid, .toggle] {
+            for reload in [true, false] {
+                let service = microphoneKeyService()
+                defer { service.suspendMonitoring() }
+                try withCleanHotkeyDefaults {
+                    UserDefaults.standard.set(try JSONEncoder().encode([UnifiedHotkey.microphoneKey]), forKey: mode.hotkeysDefaultsKey)
+                    service.loadHotkeysForTesting()
+                }
+                let clock = Date()
+                service.now = { clock }
+                var actions: [String] = []
+                service.onDictationStart = { _ in actions.append("start") }
+                service.onDictationStop = { actions.append("stop") }
+                let down = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [])
+                XCTAssertTrue(service.decideEventTapEventForTesting(try XCTUnwrap(down.cgEvent)))
+                await drainMicrophoneKeyActions()
+                try withCleanHotkeyDefaults {
+                    if reload {
+                        UserDefaults.standard.set(try JSONEncoder().encode([UnifiedHotkey.microphoneKey]), forKey: mode.hotkeysDefaultsKey)
+                        service.reloadHotkeysFromDefaults()
+                    } else {
+                        service.appendHotkey(bareSpaceHotkey(), for: mode)
+                    }
+                }
+                XCTAssertEqual(actions, ["start"])
+                let up = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [])
+                XCTAssertTrue(service.decideEventTapEventForTesting(try XCTUnwrap(up.cgEvent)))
+                await drainMicrophoneKeyActions()
+                XCTAssertEqual(actions, mode == .pushToTalk ? ["start", "stop"] : ["start"])
+                XCTAssertEqual(service.currentMode, mode == .pushToTalk ? nil : .toggle)
+            }
+        }
+    }
+
+    @MainActor
+    func testRemovingOrChangingGlobalMicrophoneModeFinishesOnlyAHeldRecording() async throws {
+        for mode in [HotkeySlotType.pushToTalk, .hybrid, .toggle] {
+            for move in [true, false] {
+                let service = microphoneKeyService()
+                defer { service.suspendMonitoring() }
+                service.setHotkeyForTesting(.microphoneKey, for: mode)
+                var actions: [String] = []
+                service.onDictationStart = { _ in actions.append("start") }
+                service.onDictationStop = { actions.append("stop") }
+                let down = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [])
+                XCTAssertTrue(service.decideEventTapEventForTesting(try XCTUnwrap(down.cgEvent)))
+                await drainMicrophoneKeyActions()
+                try withCleanHotkeyDefaults {
+                    if move {
+                        let destination = mode == .toggle ? HotkeySlotType.hybrid : .toggle
+                        UserDefaults.standard.set(try JSONEncoder().encode([UnifiedHotkey.microphoneKey]), forKey: destination.hotkeysDefaultsKey)
+                        service.reloadHotkeysFromDefaults()
+                    } else {
+                        service.clearHotkey(for: mode)
+                    }
+                }
+                let up = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [])
+                _ = service.decideEventTapEventForTesting(try XCTUnwrap(up.cgEvent))
+                await drainMicrophoneKeyActions()
+                XCTAssertEqual(actions, mode == .toggle ? ["start"] : ["start", "stop"])
+                XCTAssertEqual(service.currentMode, mode == .toggle ? .toggle : nil)
+            }
+        }
+    }
+
+    @MainActor
+    func testReloadedGlobalDuplicateKeepsTheOriginalPushToTalkRelease() async throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        service.setHotkeyForTesting(.microphoneKey, for: .pushToTalk)
+        var actions: [String] = []
+        service.onDictationStart = { _ in actions.append("start") }
+        service.onDictationStop = { actions.append("stop") }
+        func send(_ down: Bool) async throws {
+            let event = try makeKeyboardEvent(keyCode: 0xB0, keyDown: down, flags: [])
+            XCTAssertTrue(service.decideEventTapEventForTesting(try XCTUnwrap(event.cgEvent)))
+            await drainMicrophoneKeyActions()
+        }
+        try await send(true)
+        try withCleanHotkeyDefaults {
+            let data = try JSONEncoder().encode([UnifiedHotkey.microphoneKey])
+            UserDefaults.standard.set(data, forKey: HotkeySlotType.hybrid.hotkeysDefaultsKey)
+            UserDefaults.standard.set(data, forKey: HotkeySlotType.pushToTalk.hotkeysDefaultsKey)
+            service.reloadHotkeysFromDefaults()
+        }
+        XCTAssertEqual(service.microphoneKeySlot, .hybrid)
+        try await send(false)
+        XCTAssertEqual(actions, ["start", "stop"])
+        XCTAssertNil(service.currentMode)
+        try await send(true)
+        try await send(false)
+        XCTAssertEqual(actions, ["start", "stop", "start"])
+        XCTAssertEqual(service.currentMode, .toggle)
+    }
+
+    @MainActor
+    func testEditingSameSlotPreservesAnUnchangedOrdinaryHeldShortcut() async throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        let space = bareSpaceHotkey()
+        service.setHotkeyForTesting(space, for: .pushToTalk)
+        var actions: [String] = []
+        service.onDictationStart = { _ in actions.append("start") }
+        service.onDictationStop = { actions.append("stop") }
+        let down = try makeKeyboardEvent(keyCode: space.keyCode, keyDown: true, flags: [])
+        XCTAssertTrue(service.decideEventTapEventForTesting(try XCTUnwrap(down.cgEvent)))
+        await drainMicrophoneKeyActions()
+        try withCleanHotkeyDefaults {
+            service.appendHotkey(.microphoneKey, for: .pushToTalk)
+        }
+        let up = try makeKeyboardEvent(keyCode: space.keyCode, keyDown: false, flags: [])
+        XCTAssertTrue(service.decideEventTapEventForTesting(try XCTUnwrap(up.cgEvent)))
+        await drainMicrophoneKeyActions()
+        XCTAssertEqual(actions, ["start", "stop"])
+    }
+
+    @MainActor
+    func testMicrophoneKeyOnlyStartsOnAnActiveSuppressingTapAndRespectsPause() async throws {
+        let service = microphoneKeyService()
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        let press = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [])
+        var starts = 0
+        service.onDictationStart = { _ in starts += 1 }
+        XCTAssertFalse(service.processEventForTesting(press, source: .monitor))
+        service.externalKeySuppressionAvailableOverride = false
+        XCTAssertFalse(service.processEventForTesting(press, source: .eventTap))
+        service.externalKeySuppressionAvailableOverride = true
+        service.secureInputEnabledProvider = { true }
+        XCTAssertFalse(service.processEventForTesting(press, source: .eventTap))
+        service.secureInputEnabledProvider = { false }
+        service.dictationHotkeysPaused = true
+        XCTAssertFalse(service.processEventForTesting(press, source: .eventTap))
+        await drainMicrophoneKeyActions()
+        XCTAssertEqual(starts, 0)
+    }
+
+    @MainActor
+    func testMicrophoneKeyConsumesRepeatsAndOnlyEndsAHeldRecordingOnOwnedRelease() async throws {
+        let service = microphoneKeyService()
+        service.setHotkeyForTesting(.microphoneKey, for: .pushToTalk)
+        var starts = 0
+        var stops = 0
+        service.onDictationStart = { _ in starts += 1 }
+        service.onDictationStop = { stops += 1 }
+        let press = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [.maskSecondaryFn])
+        let repeated = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [.maskCommand], isRepeat: true)
+        XCTAssertTrue(service.processEventForTesting(press, source: .eventTap))
+        XCTAssertTrue(service.processEventForTesting(repeated, source: .eventTap))
+        await drainMicrophoneKeyActions()
+        XCTAssertEqual(starts, 1)
+        XCTAssertEqual(service.currentMode, .pushToTalk)
+        XCTAssertFalse(service.setMicrophoneKeySlot(nil))
+        let release = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [.maskCommand])
+        XCTAssertTrue(service.processEventForTesting(release, source: .eventTap))
+        XCTAssertFalse(service.processEventForTesting(release, source: .eventTap))
+        await drainMicrophoneKeyActions()
+        XCTAssertEqual(stops, 1)
+        XCTAssertNil(service.currentMode)
+    }
+
+    @MainActor
+    func testMicrophoneKeyReleaseThroughFallbackCannotOvertakePendingStart() async throws {
+        let service = microphoneKeyService()
+        service.setHotkeyForTesting(.microphoneKey, for: .pushToTalk)
+        var transitions: [String] = []
+        service.onDictationStart = { _ in transitions.append("start") }
+        service.onDictationStop = { transitions.append("stop") }
+        let down = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [.maskSecondaryFn])
+        let up = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [])
+        XCTAssertTrue(service.processEventForTesting(down, source: .eventTap))
+        service.externalKeySuppressionAvailableOverride = false
+        service.processEventForTesting(up, source: .monitor)
+        await drainMicrophoneKeyActions()
+        XCTAssertEqual(transitions, ["start", "stop"])
+        XCTAssertNil(service.currentMode)
+    }
+
+    @MainActor
+    func testMicrophoneKeyToggleAcceptsTwoQuickDistinctPressesButNotMonitorCopies() async throws {
+        let service = microphoneKeyService()
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        var transitions: [String] = []
+        service.onDictationStart = { _ in transitions.append("start") }
+        service.onDictationStop = { transitions.append("stop") }
+        for _ in 0..<2 {
+            let press = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [.maskSecondaryFn])
+            let release = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [])
+            XCTAssertTrue(service.processEventForTesting(press, source: .eventTap))
+            XCTAssertFalse(service.processEventForTesting(press, source: .monitor))
+            XCTAssertTrue(service.processEventForTesting(release, source: .eventTap))
+        }
+        await drainMicrophoneKeyActions()
+        XCTAssertEqual(transitions, ["start", "stop"])
+        XCTAssertNil(service.currentMode)
+    }
+
+    @MainActor
+    func testPausingBeforeTheQueuedMicrophoneKeyPressCancelsItsStart() async throws {
+        let service = microphoneKeyService()
+        service.setHotkeyForTesting(.microphoneKey, for: .pushToTalk)
+        let press = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [])
+        XCTAssertTrue(service.processEventForTesting(press, source: .eventTap))
+        service.dictationHotkeysPaused = true
+        await drainMicrophoneKeyActions()
+        XCTAssertNil(service.currentMode)
+    }
+
+    @MainActor
+    func testMicrophoneKeyUsesTheSelectedModeWithoutTheFnFlag() async throws {
+        for slot: HotkeySlotType in [.hybrid, .toggle] {
+            let service = microphoneKeyService()
+            service.setHotkeyForTesting(.microphoneKey, for: slot)
+            let press = try makeKeyboardEvent(keyCode: 0xB0, keyDown: true, flags: [])
+            let release = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [])
+            let now = Date()
+            service.now = { now }
+            XCTAssertTrue(service.processEventForTesting(press, source: .eventTap))
+            await drainMicrophoneKeyActions()
+            XCTAssertEqual(service.currentMode, slot == .hybrid ? .pushToTalk : .toggle)
+            XCTAssertTrue(service.processEventForTesting(release, source: .eventTap))
+            await drainMicrophoneKeyActions()
+            XCTAssertEqual(service.currentMode, .toggle)
+        }
+    }
+
+    @MainActor
+    private func microphoneKeyService() -> HotkeyService {
+        let service = HotkeyService()
+        service.externalKeySuppressionAvailableOverride = true
+        service.secureInputEnabledProvider = { false }
+        service.accessibilityTrustedProvider = { false }
+        return service
+    }
+
+    @MainActor
+    private func drainMicrophoneKeyActions() async {
+        // The event tap defers each action to the main queue.
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+    }
+    #endif
+
     @MainActor
     func testEscapeKeyPassesThroughWithoutCancellableOperation() throws {
         let service = HotkeyService()

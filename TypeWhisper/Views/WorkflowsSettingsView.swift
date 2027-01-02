@@ -3063,6 +3063,9 @@ private struct WorkflowEditorPage: View {
                         return String(localized: "the “\(conflictWorkflow.name)” workflow shortcut")
                     }
                     return HotkeyRecorderView.globalSlotAssignmentDescription(for: candidate)
+                },
+                fnF5Conflict: { candidate in
+                    hotkeyService.fnF5Conflict(adding: draft.hotkeys + [candidate], excludingWorkflowId: workflow?.id)
                 }
             )
         }
@@ -4259,6 +4262,9 @@ struct WorkflowDraft {
                     )
                 }
 
+                if hotkeyService.fnF5Conflict(adding: hotkeys, excludingWorkflowId: existingWorkflowId) {
+                    return HotkeyService.fnF5ConflictMessage
+                }
                 for hotkey in hotkeys {
                     if hotkeys.contains(where: { candidate in
                         candidate != hotkey && workflowHotkeysConflict(candidate, hotkey)

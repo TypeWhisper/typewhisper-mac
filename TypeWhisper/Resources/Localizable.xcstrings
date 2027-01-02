@@ -43937,6 +43937,244 @@
         }
       }
     },
+    "Microphone key" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofontaste"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マイクキー"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "麦克风键"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tecla del micrófono"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клавиша микрофона"
+          }
+        }
+      }
+    },
+    "Use the microphone key" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofontaste verwenden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マイクキーを使う"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用麦克风键"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar la tecla del micrófono"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать клавишу микрофона"
+          }
+        }
+      }
+    },
+    "The microphone key requires Accessibility access." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Mikrofontaste erfordert Zugriff auf die Bedienungshilfen."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マイクキーを使うにはアクセシビリティの許可が必要です。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用麦克风键需要授予辅助功能权限。"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tecla del micrófono requiere permiso de accesibilidad."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для клавиши микрофона нужен доступ в разделе «Универсальный доступ»."
+          }
+        }
+      }
+    },
+    "The microphone key is assigned to another shortcut. Remove that assignment first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Mikrofontaste ist bereits belegt. Entferne zuerst die andere Zuweisung."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マイクキーは別のショートカットに割り当てられています。先にその割り当てを解除してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "麦克风键已用于其他快捷键。请先取消该设置。"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tecla del micrófono ya se usa en otro atajo. Elimina primero esa asignación."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клавиша микрофона уже назначена другому действию. Сначала удалите это назначение."
+          }
+        }
+      }
+    },
+    "Choose either the microphone key or standalone Fn so Fn + F5 stays available." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle entweder die Mikrofontaste oder die einzelne Fn-Taste, damit Fn + F5 verfügbar bleibt."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fn + F5 を使えるように、マイクキーと Fn キー単独のどちらか一方を選んでください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要保留 Fn + F5，请在麦克风键和单独的 Fn 键中任选其一。"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige la tecla del micrófono o Fn por sí sola para que Fn + F5 siga disponible."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтобы Fn + F5 работало как обычно, назначьте либо клавишу микрофона, либо отдельную клавишу Fn."
+          }
+        }
+      }
+    },
+    "Remove the standalone Fn shortcut first so Fn + F5 stays available." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entferne zuerst den Kurzbefehl für die einzelne Fn-Taste, damit Fn + F5 verfügbar bleibt."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fn + F5 を使えるように、まず Fn キー単独のショートカットを削除してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先移除单独使用 Fn 的快捷键，以便继续使用 Fn + F5。"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para mantener disponible Fn + F5, elimina primero el atajo que solo usa Fn."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтобы сочетание Fn + F5 работало как обычно, сначала удалите назначение отдельной клавиши Fn."
+          }
+        }
+      }
+    },
+    "On supported keyboards, the microphone key starts TypeWhisper instead of Apple Dictation. With the default layout, Fn + this key still sends F5. Globe may also trigger this shortcut if set to Dictation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf unterstützten Tastaturen startet die Mikrofontaste TypeWhisper statt des Apple-Diktats. In der Standardbelegung bleibt Fn + Mikrofontaste F5. Die Globustaste kann diesen Kurzbefehl ebenfalls auslösen, wenn ihr die Diktierfunktion zugewiesen ist."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "対応キーボードでは、マイクキーで Apple の音声入力の代わりに TypeWhisper を使えます。標準の設定では Fn と一緒に押すと F5 になります。地球儀キーを音声入力に設定している場合は、そのキーでも作動することがあります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在支持的键盘上，麦克风键将启动 TypeWhisper，而非 Apple 听写。使用默认按键设置时，按住 Fn 再按该键仍会输入 F5。如果地球仪键设为听写，它也可能触发此快捷键。"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En teclados compatibles, la tecla del micrófono activa TypeWhisper en lugar de Dictado de Apple. Con la configuración predeterminada, Fn junto con esa tecla sigue enviando F5. Si la tecla del globo está configurada para dictar, también puede activar este atajo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На совместимых клавиатурах клавиша микрофона запускает TypeWhisper вместо диктовки Apple. При стандартных настройках вместе с Fn она по-прежнему работает как F5. Если клавише глобуса назначена диктовка, она тоже может запускать TypeWhisper."
+          }
+        }
+      }
+    },
     "Microphone Priority" : {
       "localizations" : {
         "ru" : {
