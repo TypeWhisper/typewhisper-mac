@@ -921,13 +921,14 @@ extension PremiumAccountService {
             ])
         )
         guard let synced = response.entitlement else { throw URLError(.badServerResponse) }
-        defaults.set(Date(), forKey: Keys.lastRefresh)
-        // A subscription answer must not replace an active lifetime entitlement.
-        if let entitlement, entitlement.isActive, entitlement.isLifetime, !synced.isLifetime {
+        // The answer says nothing new about the access that stays, so the next
+        // refresh is still due.
+        if AppStorePremiumPolicy.keepsAccountEntitlement(entitlement, afterLinkingPurchase: synced) {
             entitlementGeneration += 1
             return
         }
         try acceptEntitlement(synced)
+        defaults.set(Date(), forKey: Keys.lastRefresh)
     }
 
     private struct PolarWebLinkStartResponse: Decodable {

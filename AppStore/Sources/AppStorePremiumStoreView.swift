@@ -46,14 +46,21 @@ struct AppStorePremiumStoreView: View {
                     AppStorePremiumBenefitsList()
                     Divider()
                     purchaseOptions
-                    Divider()
-                    existingLicense
                 } else if store.canUpgradeToLifetime, let lifetime = store.product(for: .lifetime) {
                     Button(lifetimePurchaseTitle(lifetime)) {
                         confirmingLifetimeUpgrade = true
                     }
                     .disabled(store.isWorking)
                     .accessibilityIdentifier("premium.store.lifetimeUpgrade")
+                }
+
+                if store.canConnectExistingLicense {
+                    Divider()
+                    existingLicense
+                }
+
+                if store.paysForSubscriptionNextToLicense {
+                    subscriptionNextToLicense
                 }
 
                 Divider()
@@ -205,6 +212,23 @@ struct AppStorePremiumStoreView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The Manage Subscription link below leads to the cancellation.
+    private var subscriptionNextToLicense: some View {
+        Label {
+            Text(AppStoreLicenseLinkCopy.subscriptionStillRenews)
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "exclamationmark.circle")
+                .foregroundStyle(.orange)
+        }
+        .font(.callout)
+        .accessibilityIdentifier("premium.store.subscriptionNextToLicense")
+        // The subscription is canceled outside the app.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await store.refreshEntitlements() }
+        }
     }
 
     private var accountActions: some View {

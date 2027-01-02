@@ -57,14 +57,10 @@ final class AppStoreLicenseLinkTests: XCTestCase {
     @MainActor
     func testConnectsExistingLicenseWithPKCEAndUnlocksPremium() async throws {
         let privateKey = P256.Signing.PrivateKey()
-        let exchangeResponse = try JSONSerialization.data(withJSONObject: [
-            "entitlement": try XCTUnwrap(JSONSerialization.jsonObject(
-                with: Self.entitlementEncoder.encode(try Self.signedPolarEntitlement(privateKey: privateKey))
-            ) as? [String: Any]),
-        ])
+        let exchangeResponse = try Self.response(with: Self.signedEntitlement(privateKey: privateKey))
         let recorder = LicenseLinkHTTPRecorder(responses: [
             "/v1/entitlements/polar/web/start": Self.startResponse,
-            "/v1/entitlements/polar/web/exchange": try XCTUnwrap(String(data: exchangeResponse, encoding: .utf8)),
+            "/v1/entitlements/polar/web/exchange": exchangeResponse,
         ])
         let authenticator = LicenseLinkWebAuthenticator { _ in
             URL(string: "typewhisper://premium-license/callback?state=link-state&code=one-time-code")!
@@ -134,6 +130,83 @@ final class AppStoreLicenseLinkTests: XCTestCase {
         XCTAssertTrue(service.isSignedIn)
     }
 
+    // MARK: - Next to an App Store subscription
+
+    @MainActor
+    func testLicenseConnectsDuringASubscriptionAndOutlivesIt() async throws {
+        let (account, store) = try makeStore(
+            license: (isLifetime: false, expiresAt: Self.day(300)),
+            purchase: (isLifetime: false, expiresAt: Self.day(30))
+        )
+        defer { account.signOut() }
+        store.applyStoreKitEntitlement(Self.monthly(.active, expiresAt: Self.day(14)), renews: true)
+        XCTAssertTrue(store.hasPremiumAccess)
+        XCTAssertTrue(store.canConnectExistingLicense)
+        XCTAssertFalse(store.paysForSubscriptionNextToLicense)
+
+        await store.connectExistingLicense()
+
+        XCTAssertNil(store.errorMessage)
+        XCTAssertFalse(store.canConnectExistingLicense)
+        XCTAssertTrue(store.paysForSubscriptionNextToLicense)
+
+        // A renewal links the subscription to the account again.
+        try await account.syncStoreKitTransaction(1)
+        XCTAssertEqual(account.entitlement?.source, "polar")
+
+        store.applyStoreKitEntitlement(Self.monthly(.active, expiresAt: Self.day(14)), renews: false)
+        XCTAssertFalse(store.paysForSubscriptionNextToLicense)
+
+        store.applyStoreKitEntitlement(Self.monthly(.expired, expiresAt: Self.day(-1)), renews: false)
+        XCTAssertTrue(store.hasPremiumAccess)
+        XCTAssertTrue(store.hasAccountOnlyAccess)
+    }
+
+    @MainActor
+    func testLifetimePurchaseReplacesALicenseWithAnEndDate() async throws {
+        let (account, store) = try makeStore(
+            license: (isLifetime: false, expiresAt: Self.day(300)),
+            purchase: (isLifetime: true, expiresAt: nil)
+        )
+        defer { account.signOut() }
+        await store.connectExistingLicense()
+
+        try await account.syncStoreKitTransaction(1)
+
+        XCTAssertEqual(account.entitlement?.source, "storeKit")
+        XCTAssertEqual(account.entitlement?.isLifetime, true)
+        XCTAssertFalse(store.canConnectExistingLicense)
+    }
+
+    func testOnlyASubscriptionLeavesALicenseToConnect() throws {
+        let privateKey = P256.Signing.PrivateKey()
+        func canConnect(
+            storeKit: AppStorePremiumEntitlement? = nil,
+            account: (source: String, isLifetime: Bool, expiresAt: Date?)? = nil
+        ) throws -> Bool {
+            AppStorePremiumPolicy.canConnectExistingLicense(
+                storeKitEntitlement: storeKit,
+                accountEntitlement: try account.map {
+                    try Self.signedEntitlement(
+                        privateKey: privateKey, source: $0.source, isLifetime: $0.isLifetime, expiresAt: $0.expiresAt
+                    )
+                }
+            )
+        }
+        let lifetime = AppStorePremiumEntitlement(transactionID: 2, product: .lifetime, status: .active, expiresAt: nil)
+        let refunded = AppStorePremiumEntitlement(transactionID: 2, product: .lifetime, status: .revoked, expiresAt: nil)
+
+        XCTAssertTrue(try canConnect())
+        XCTAssertTrue(try canConnect(storeKit: Self.monthly(.active, expiresAt: Self.day(14))))
+        XCTAssertTrue(try canConnect(storeKit: refunded))
+        XCTAssertFalse(try canConnect(storeKit: lifetime))
+        // Premium from a subscription on an iPhone, then from a license.
+        XCTAssertTrue(try canConnect(account: ("storeKit", false, Self.day(14))))
+        XCTAssertFalse(try canConnect(account: ("storeKit", true, nil)))
+        XCTAssertFalse(try canConnect(account: ("polar", false, Self.day(300))))
+        XCTAssertTrue(try canConnect(account: ("polar", false, Self.day(-1))))
+    }
+
     func testCallbackMustMatchTheLinkAttempt() throws {
         func code(_ callback: String) throws -> String {
             try AppStoreLicenseLink.authorizationCode(from: URL(string: callback)!, expectedState: "link-state")
@@ -160,6 +233,62 @@ final class AppStoreLicenseLinkTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    private static func day(_ offset: Double) -> Date {
+        Date(timeIntervalSince1970: (Date().timeIntervalSince1970 + offset * 86_400).rounded())
+    }
+
+    private static func monthly(
+        _ status: AppStorePremiumEntitlement.Status,
+        expiresAt: Date
+    ) -> AppStorePremiumEntitlement {
+        AppStorePremiumEntitlement(transactionID: 1, product: .monthly, status: status, expiresAt: expiresAt)
+    }
+
+    /// A signed-in store whose server connects `license` and answers a linked
+    /// App Store transaction with `purchase`.
+    @MainActor
+    private func makeStore(
+        license: (isLifetime: Bool, expiresAt: Date?),
+        purchase: (isLifetime: Bool, expiresAt: Date?)
+    ) throws -> (PremiumAccountService, AppStorePremiumService) {
+        let privateKey = P256.Signing.PrivateKey()
+        let account = try makeSignedInService(
+            recorder: LicenseLinkHTTPRecorder(responses: [
+                "/v1/entitlements/polar/web/start": Self.startResponse,
+                "/v1/entitlements/polar/web/exchange": Self.response(with: Self.signedEntitlement(
+                    privateKey: privateKey, isLifetime: license.isLifetime, expiresAt: license.expiresAt
+                )),
+                "/v1/entitlements/storekit/sync": Self.response(with: Self.signedEntitlement(
+                    privateKey: privateKey, source: "storeKit",
+                    isLifetime: purchase.isLifetime, expiresAt: purchase.expiresAt
+                )),
+            ]),
+            authenticator: LicenseLinkWebAuthenticator { _ in
+                URL(string: "typewhisper://premium-license/callback?state=link-state&code=one-time-code")!
+            },
+            privateKey: privateKey
+        )
+        let suiteName = "AppStoreLicenseNextToSubscription-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suiteName) }
+        let licenseService = LicenseService(
+            defaults: defaults,
+            keychainServiceName: suiteName,
+            keychainUpdate: { _, _ in errSecItemNotFound },
+            keychainAdd: { _ in errSecSuccess },
+            keychainCopyMatching: { _, _ in errSecItemNotFound },
+            keychainDelete: { _ in errSecSuccess }
+        )
+        return (account, AppStorePremiumService(licenseService: licenseService, premiumAccountService: account))
+    }
+
+    private static func response(with entitlement: CrossDevicePremiumEntitlement) throws -> String {
+        let object = try JSONSerialization.jsonObject(with: entitlementEncoder.encode(entitlement))
+        return try XCTUnwrap(String(
+            data: JSONSerialization.data(withJSONObject: ["entitlement": object]), encoding: .utf8
+        ))
+    }
 
     @MainActor
     private func makeSignedInService(
@@ -209,15 +338,18 @@ final class AppStoreLicenseLinkTests: XCTestCase {
         try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: String])
     }
 
-    private static func signedPolarEntitlement(
-        privateKey: P256.Signing.PrivateKey
+    private static func signedEntitlement(
+        privateKey: P256.Signing.PrivateKey,
+        source: String = "polar",
+        isLifetime: Bool = true,
+        expiresAt: Date? = nil
     ) throws -> CrossDevicePremiumEntitlement {
         let unsigned = CrossDevicePremiumEntitlement(
             status: "active",
             tier: "individual",
-            source: "polar",
-            isLifetime: true,
-            expiresAt: nil,
+            source: source,
+            isLifetime: isLifetime,
+            expiresAt: expiresAt,
             deviceLimit: 3,
             verifiedAt: Date(timeIntervalSince1970: 1_800_000_000),
             signature: nil

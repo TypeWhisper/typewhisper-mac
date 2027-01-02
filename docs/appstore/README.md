@@ -249,7 +249,8 @@ commercial term packs) and cloud sync follow it.
   welcome and post-update license prompts and the work-usage card are not part
   of this edition (guideline 3.1.1). Purchases happen on the Premium page.
 - **Connect Existing TypeWhisper License** on the Premium page (shown without
-  Premium access, enabled only while signed in with Apple) links a Polar
+  Premium access and during an App Store trial or subscription, enabled only
+  while signed in with Apple) links a Polar
   license through the account, as in the iOS app (guideline 3.1.3(b): the same
   Premium features are also sold in the app). The app starts
   `POST /v1/entitlements/polar/web/start` with a PKCE challenge and the device
