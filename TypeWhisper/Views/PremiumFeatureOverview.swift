@@ -309,6 +309,16 @@ struct PremiumLockedFeatureOverview: View {
                     previewLines: card.preview.map { [$0] } ?? []
                 ))
             }
+            + [AnyView(PremiumFeatureCard(
+                identifier: PremiumSupport.identifier,
+                icon: PremiumSupport.icon,
+                accent: PremiumSupport.accent,
+                title: PremiumSupport.title,
+                description: PremiumSupport.description,
+                status: String(localized: "premium.hub.status.premium"),
+                statusTone: .secondary,
+                previewLines: []
+            ))]
     }
 
     @ViewBuilder
@@ -430,6 +440,139 @@ enum PairedDevicesPremiumCopy {
     }
 }
 
+/// Writing to the developer. Every Premium access includes it, and it has no settings.
+/// The texts never promise a time for an answer.
+enum PremiumSupport {
+    static let identifier = "personalSupport"
+    static let icon = "text.bubble"
+    static let accent = Color.blue
+    static let address = "hello@typewhisper.com"
+
+    static var title: String {
+        localizedAppText(
+            "Personal support",
+            de: "Persönlicher Support",
+            ja: "パーソナルサポート",
+            zh: "个人支持",
+            es: "Soporte personal",
+            ru: "Личная поддержка"
+        )
+    }
+
+    static var description: String {
+        localizedAppText(
+            "Write to the developer directly. Questions from Premium users are answered first.",
+            de: "Schreib dem Entwickler direkt. Fragen von Premium-Nutzern werden bevorzugt beantwortet.",
+            ja: "開発者に直接メールを送れます。Premium ユーザーからの質問には優先的にお答えします。",
+            zh: "直接写信给开发者。Premium 用户的问题会优先得到回复。",
+            es: "Escribe directamente al desarrollador. Las preguntas de los usuarios Premium se responden primero.",
+            ru: "Напишите разработчику напрямую. На вопросы пользователей Premium он отвечает в первую очередь."
+        )
+    }
+
+    /// Carries the app version in the subject and nothing else about the user or the license.
+    static func emailURL(appVersion: String = AppConstants.appVersion) -> URL? {
+        var components = URLComponents()
+        components.scheme = "mailto"
+        components.path = address
+        components.queryItems = [URLQueryItem(name: "subject", value: "TypeWhisper Premium \(appVersion)")]
+        return components.url
+    }
+
+    /// Opens a new email. False without an app that takes it.
+    @MainActor
+    static func writeEmail(
+        appFor: (URL) -> URL? = { NSWorkspace.shared.urlForApplication(toOpen: $0) },
+        open: (URL) -> Bool = { NSWorkspace.shared.open($0) }
+    ) -> Bool {
+        guard let url = emailURL(), appFor(url) != nil else { return false }
+        return open(url)
+    }
+}
+
+/// The support row below the features, with a button instead of a way to settings.
+@MainActor
+private struct PremiumSupportRow: View {
+    @State private var showsAddress = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: PremiumSupport.icon)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(PremiumSupport.accent)
+                .frame(width: 32, height: 32)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(PremiumSupport.accent.opacity(0.13))
+                )
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(PremiumSupport.title)
+                    .font(.body.weight(.medium))
+                Text(PremiumSupport.description)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+
+            Spacer(minLength: 12)
+
+            Button(localizedAppText(
+                "Write an Email…",
+                de: "E-Mail schreiben …",
+                ja: "メールを書く…",
+                zh: "写邮件…",
+                es: "Escribir un correo…",
+                ru: "Написать письмо…"
+            )) {
+                showsAddress = !PremiumSupport.writeEmail()
+            }
+            .fixedSize()
+            .help(PremiumSupport.address)
+            .accessibilityIdentifier("premium.feature.\(PremiumSupport.identifier).action")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("premium.feature.\(PremiumSupport.identifier)")
+        .alert(
+            localizedAppText(
+                "Couldn't Open an Email App",
+                de: "Mailprogramm lässt sich nicht öffnen",
+                ja: "メールアプリを開けませんでした",
+                zh: "无法打开邮件应用",
+                es: "No se pudo abrir una app de correo",
+                ru: "Не удалось открыть почтовое приложение"
+            ),
+            isPresented: $showsAddress
+        ) {
+            Button(localizedAppText(
+                "Copy Address",
+                de: "Adresse kopieren",
+                ja: "アドレスをコピー",
+                zh: "复制地址",
+                es: "Copiar dirección",
+                ru: "Скопировать адрес"
+            )) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(PremiumSupport.address, forType: .string)
+            }
+            Button(String(localized: "premium.common.cancel"), role: .cancel) {}
+        } message: {
+            Text(localizedAppText(
+                "Write to \(PremiumSupport.address).",
+                de: "Schreib an \(PremiumSupport.address).",
+                ja: "\(PremiumSupport.address) 宛にメールをお送りください。",
+                zh: "请写信至 \(PremiumSupport.address)。",
+                es: "Escribe a \(PremiumSupport.address).",
+                ru: "Напишите на адрес \(PremiumSupport.address)."
+            ))
+        }
+    }
+}
+
 @MainActor
 struct PremiumActiveFeatureOverview: View {
     @ObservedObject private var license: LicenseService
@@ -441,6 +584,7 @@ struct PremiumActiveFeatureOverview: View {
 
     private let windowPresenter: any PremiumSettingsWindowPresenting
     private let features: [PremiumFeatureID]
+    /// The whole overview: with a heading, and with support below the features.
     private let showsHeading: Bool
     /// The cards of the modules the app is built with, after the app's own.
     private let moduleCards: [ModulePremiumCard]
@@ -544,7 +688,7 @@ struct PremiumActiveFeatureOverview: View {
                 actionTitle: card.perform == nil ? nil : String(localized: "premium.hub.settings"),
                 action: card.perform.map { perform in { perform() } }
             ))
-        }
+        } + (showsHeading ? [AnyView(PremiumSupportRow())] : [])
     }
 
     private var calendarCard: some View {

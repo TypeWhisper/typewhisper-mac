@@ -188,6 +188,8 @@ release notes.
   through TypeWhisper's private iCloud container
 - **Cloud Folder Sync** - Sync Dictionary and Snippets data through a
   user-selected iCloud Drive, Dropbox, OneDrive, Syncthing, or custom folder
+- **Personal support** - Write to the developer directly from the Premium page.
+  Questions from Premium users are answered first
 - **Clear entitlement states** - The Premium hub shows account access and the
   exact availability of each feature for the current license or signed-in
   Premium account

@@ -3742,30 +3742,30 @@
         }
       }
     },
-    "For organizations" : {
+    "Organizations up to 50 devices" : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Для организаций"
+            "value" : "Организации до 50 устройств"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Para organizaciones"
+            "value" : "Organizaciones de hasta 50 dispositivos"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "組織向け"
+            "value" : "最大50台までの組織"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "适用于组织"
+            "value" : "最多 50 台设备的组织"
           }
         }
       }
@@ -3854,30 +3854,58 @@
         }
       }
     },
-    "Help with rollout and security reviews" : {
+    "Help with the rollout" : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Помощь с развёртыванием и аудитом безопасности"
+            "value" : "Помощь с развёртыванием"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ayuda con el despliegue y las revisiones de seguridad"
+            "value" : "Ayuda con el despliegue"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "展開とセキュリティレビューのサポート"
+            "value" : "展開のサポート"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "协助部署和安全审查"
+            "value" : "协助部署"
+          }
+        }
+      }
+    },
+    "Answers for security and privacy reviews" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ответы для проверок безопасности и конфиденциальности"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Respuestas para revisiones de seguridad y privacidad"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セキュリティとプライバシーの審査への回答"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解答安全与隐私审查问题"
           }
         }
       }
@@ -4426,34 +4454,6 @@
         }
       }
     },
-    "Reply within one business day" : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ответ в течение одного рабочего дня"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Respuesta en un día hábil"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1営業日以内に返信"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "一个工作日内回复"
-          }
-        }
-      }
-    },
     "Saved as %@" : {
       "localizations" : {
         "ru" : {
@@ -4938,30 +4938,30 @@
         }
       }
     },
-    "Recurring plan for up to 50 devices with faster support." : {
+    "Recurring plan for up to 50 devices with priority support." : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Подписка для 50 устройств с ускоренной поддержкой."
+            "value" : "Подписка для 50 устройств с приоритетной поддержкой."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Plan recurrente para hasta 50 dispositivos con soporte más rápido."
+            "value" : "Plan recurrente para hasta 50 dispositivos con soporte prioritario."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最大50台のデバイスと迅速なサポートを含む継続プラン。"
+            "value" : "最大50台のデバイスと優先サポートを含む継続プラン。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "适用于最多 50 台设备并提供更快支持的周期续订计划。"
+            "value" : "适用于最多 50 台设备并提供优先支持的周期续订计划。"
           }
         }
       }

@@ -63,6 +63,25 @@ final class PremiumSettingsViewTests: XCTestCase {
         XCTAssertFalse(labels.contains("windowPresenter"))
     }
 
+    func testSupportEmailCarriesOnlyTheAppVersion() throws {
+        let url = try XCTUnwrap(PremiumSupport.emailURL(appVersion: "1.10.0"))
+        XCTAssertEqual(
+            url.absoluteString,
+            "mailto:hello@typewhisper.com?subject=TypeWhisper%20Premium%201.10.0"
+        )
+    }
+
+    @MainActor
+    func testSupportAddressIsShownWhenNoEmailAppOpens() {
+        let mail = URL(fileURLWithPath: "/Applications/Mail.app")
+        var opened: [URL] = []
+        XCTAssertFalse(PremiumSupport.writeEmail(appFor: { _ in nil }, open: { opened.append($0); return true }))
+        XCTAssertTrue(opened.isEmpty)
+        XCTAssertFalse(PremiumSupport.writeEmail(appFor: { _ in mail }, open: { _ in false }))
+        XCTAssertTrue(PremiumSupport.writeEmail(appFor: { _ in mail }, open: { opened.append($0); return true }))
+        XCTAssertEqual(opened, [PremiumSupport.emailURL()].compactMap { $0 })
+    }
+
     func testFeatureAccessSnapshotPreservesExistingEntitlementRules() {
         let free = access()
         XCTAssertEqual(free.summary, .locked)
