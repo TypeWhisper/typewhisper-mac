@@ -26388,12 +26388,68 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testReleasedIdleSiriIntentOnlySurvivesWithoutNewPhysicalInput() throws {
+        for interruption in ["none", "typing", "new microphone press"] {
+            let service = microphoneKeyService()
+            defer { service.suspendMonitoring() }
+            service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+            service.microphoneKeyHoldForSiri = true
+            var request: UInt64?
+            service.onMicrophoneKeySiriHold = { request = service.currentSiriRequestStartedAt }
+            XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true, at: -0.75)))
+            XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: false, at: -0.1)))
+            runMainQueue()
+            let began = try XCTUnwrap(request)
+            XCTAssertTrue(service.microphoneSiriInputUninterrupted(since: began))
+
+            let syntheticPaste = try tapKey(9, down: true, flags: .maskCommand)
+            syntheticPaste.setIntegerValueField(.eventSourceUserData, value: TextInsertionService.simulatedClipboardShortcutEventMarker)
+            XCTAssertFalse(service.decideEventTapEventForTesting(syntheticPaste))
+            let syntheticReturn = try tapKey(36, down: true)
+            syntheticReturn.setIntegerValueField(.eventSourceUserData, value: TextInsertionService.simulatedReturnEventMarker)
+            XCTAssertFalse(service.decideEventTapEventForTesting(syntheticReturn))
+            XCTAssertTrue(service.microphoneSiriInputUninterrupted(since: began), "TypeWhisper's own output must not invalidate Siri.")
+            if interruption == "typing" {
+                // Ordinary typing passes through the filter and may not reach its main
+                // monitor before an asynchronous AX lookup is ready to change focus.
+                _ = service.decideEventTapEventForTesting(try tapKey(4, down: true))
+            } else if interruption == "new microphone press" {
+                XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true)))
+                XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: false)))
+            }
+            XCTAssertEqual(service.microphoneSiriInputUninterrupted(since: began), interruption == "none")
+        }
+    }
+
+    @MainActor
+    func testReleasedIdleSiriIntentIsInvalidatedByConsumedEscape() throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        service.microphoneKeyHoldForSiri = true
+        var request: UInt64?
+        service.onMicrophoneKeySiriHold = { request = service.currentSiriRequestStartedAt }
+        service.closesFeedbackOnEscape = { true }
+        service.refreshFeedbackEscape()
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true, at: -0.75)))
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: false, at: -0.1)))
+        runMainQueue()
+        let began = try XCTUnwrap(request)
+        XCTAssertTrue(service.microphoneSiriInputUninterrupted(since: began))
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(53, down: true)))
+        XCTAssertFalse(service.microphoneSiriInputUninterrupted(since: began))
+    }
+
     func testSiriMenuActivationDeadlineIncludesDiscoveryAndDispatchDelay() {
-        let request = SiriMenuButton.ActivationWindow(startedAt: 10_000_000_000)
+        let request = SiriMenuButton.ActivationWindow(startedAt: 10_000_000_000, foregroundPID: 1, foregroundGeneration: 3)
         XCTAssertTrue(request.isCurrent(now: 10_000_000_000))
         XCTAssertTrue(request.isCurrent(now: 10_900_000_000))
         XCTAssertFalse(request.isCurrent(now: 11_000_000_001))
         XCTAssertFalse(request.isCurrent(now: 9_999_999_999))
+        XCTAssertTrue(request.matchesForeground(pid: 1, generation: 3))
+        XCTAssertFalse(request.matchesForeground(pid: 2, generation: 3), "Reject a changed frontmost application even before its notification.")
+        XCTAssertFalse(request.matchesForeground(pid: 1, generation: 5), "Switching away and back invalidates the old lookup.")
     }
 
     @MainActor

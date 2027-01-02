@@ -1080,6 +1080,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { notification in
             let application = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             Task { @MainActor in
+#if !APPSTORE
+                SiriMenuButton.foregroundApplicationChanged()
+#endif
                 ActivationSourceTracker.shared.recordActivation(application)
             }
         }

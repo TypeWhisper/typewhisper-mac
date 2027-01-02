@@ -344,6 +344,10 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     private struct RawMicrophoneEdge: Sendable {
         var enabled: Bool
         var down: UInt64?
+        var lastDown: UInt64 = 0
+        // No key identity or text is retained. Ordinary input can invalidate
+        // an idle Siri request even after the microphone key was released.
+        var lastInterruption: UInt64 = 0
         // Unlike the gesture epoch, this changes only when the login session
         // is interrupted. Already queued edges must not run in the next session.
         var sessionGeneration: UInt64 = 0
@@ -3455,10 +3459,14 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     @discardableResult
     private nonisolated func observeMicrophoneTapEdge(_ event: KeyInput) -> UInt64? {
         guard event.type == .keyDown || event.type == .keyUp,
-              event.keyCode == UnifiedHotkey.microphoneKeyCode else { return nil }
+              event.keyCode == UnifiedHotkey.microphoneKeyCode else {
+            rememberMicrophoneSiriInterruption(event)
+            return nil
+        }
         return rawMicrophone.withLock { edge in
             if edge.enabled, event.type == .keyUp || !event.isARepeat {
                 edge.down = event.type == .keyUp ? nil : event.microphoneTimestamp
+                if event.type == .keyDown { edge.lastDown = event.microphoneTimestamp }
             }
             return edge.sessionGeneration
         }
@@ -3638,7 +3646,8 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     }
 
     private func issueMicrophoneSiri(requiresHold: Bool, startedAt: UInt64) {
-        guard !requiresHold || microphoneSiriKeyIsStillHeld else { return }
+        guard microphoneSiriInputUninterrupted(since: startedAt),
+              !requiresHold || microphoneSiriKeyIsStillHeld else { return }
         currentSiriRequestRequiresHold = requiresHold
         currentSiriRequestStartedAt = startedAt
         onMicrophoneKeySiriHold?()
@@ -3674,13 +3683,40 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         }
     }
 
+    private nonisolated static func isMicrophoneSiriInterruption(_ event: KeyInput) -> Bool {
+        // Our own output must not invalidate a hold that is waiting for it.
+        if event.type == .keyDown, event.modifierFlags.contains(.command),
+           event.marker == TextInsertionService.simulatedClipboardShortcutEventMarker { return false }
+        if event.type == .keyDown, returnKeyCodes.contains(event.keyCode),
+           event.marker == TextInsertionService.simulatedReturnEventMarker { return false }
+        return event.type == .keyDown && event.keyCode != UnifiedHotkey.microphoneKeyCode
+            || event.type == .flagsChanged && !event.modifierFlags.intersection([.command, .option, .shift, .control]).isEmpty
+    }
+
+    /// The tap sees even the ordinary key presses it does not queue to main.
+    /// Save just the monotonic timestamp; a monitor copy of an earlier event
+    /// cannot revive or invalidate a later physical microphone gesture.
+    private nonisolated func rememberMicrophoneSiriInterruption(_ event: KeyInput) {
+        guard Self.isMicrophoneSiriInterruption(event) else { return }
+        let now = Self.requestTimestamp()
+        let timestamp = event.microphoneTimestamp
+        let stamp = timestamp > 0 && timestamp <= now ? timestamp : now
+        rawMicrophone.withLock { edge in
+            if edge.enabled { edge.lastInterruption = max(edge.lastInterruption, stamp) }
+        }
+    }
+
+    func microphoneSiriInputUninterrupted(since startedAt: UInt64) -> Bool {
+        rawMicrophone.withLock { $0.lastInterruption < startedAt && $0.lastDown <= startedAt }
+    }
+
     /// A consumed interruption (Escape or Return) does not pass through handleEvent.
     /// The physical edge belongs to the tap: main may still be draining input from
     /// an older gesture when the tap has already seen a newer microphone down.
     private func interruptMicrophoneSiriGesture(with event: KeyInput) {
-        if microphoneSiriPress != nil || pendingMicrophoneSiriStart != nil,
-           (event.type == .keyDown && event.keyCode != UnifiedHotkey.microphoneKeyCode
-            || event.type == .flagsChanged && !event.modifierFlags.intersection([.command, .option, .shift, .control]).isEmpty) {
+        guard Self.isMicrophoneSiriInterruption(event) else { return }
+        rememberMicrophoneSiriInterruption(event)
+        if microphoneSiriPress != nil || pendingMicrophoneSiriStart != nil {
             cancelMicrophoneSiriGesture(clearRaw: false)
         }
     }

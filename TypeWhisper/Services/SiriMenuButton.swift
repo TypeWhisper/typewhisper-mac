@@ -20,15 +20,38 @@ enum SiriMenuButton {
     /// the beginning of a long hold that may legitimately wait for transcription.
     struct ActivationWindow: Sendable {
         let startedAt: UInt64
+        let foregroundPID: pid_t
+        let foregroundGeneration: UInt64
 
         func isCurrent(now: UInt64 = DispatchTime.now().uptimeNanoseconds) -> Bool {
             now >= startedAt && now - startedAt <= 1_000_000_000
         }
+
+        func matchesForeground(pid: pid_t?, generation: UInt64) -> Bool {
+            foregroundPID == pid && foregroundGeneration == generation
+        }
     }
 
+    @MainActor private static var foregroundGeneration: UInt64 = 0
+
+    @MainActor
+    static func foregroundApplicationChanged() {
+        foregroundGeneration &+= 1
+    }
+
+    @MainActor
     static func activateIfAvailable(whileAllowed: @escaping @MainActor @Sendable () -> Bool) {
-        let window = ActivationWindow(startedAt: DispatchTime.now().uptimeNanoseconds)
-        let allowed: @MainActor @Sendable () -> Bool = { window.isCurrent() && whileAllowed() }
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return }
+        let window = ActivationWindow(
+            startedAt: DispatchTime.now().uptimeNanoseconds,
+            foregroundPID: pid,
+            foregroundGeneration: foregroundGeneration
+        )
+        let allowed: @MainActor @Sendable () -> Bool = {
+            window.isCurrent()
+                && window.matchesForeground(pid: NSWorkspace.shared.frontmostApplication?.processIdentifier, generation: foregroundGeneration)
+                && whileAllowed()
+        }
         queue.async {
             guard window.isCurrent(), let target = findMenuButton(within: window), window.isCurrent() else { return }
             DispatchQueue.main.async {

@@ -2076,6 +2076,7 @@ final class DictationViewModel: ObservableObject {
             let stillCurrent: @MainActor @Sendable () -> Bool = { [weak self] in
                 guard let self else { return false }
                 return self.hotkeyService.microphoneSiriGeneration == generation
+                    && self.hotkeyService.microphoneSiriInputUninterrupted(since: gestureStart)
                     && self.dictationRecordingGeneration == captureGeneration && self.canAskSiriFromMicrophoneKey
                     && self.textInsertionService.latestPasteID == pasteID
                     && !self.textInsertionService.readablePasteFailed(since: gestureStart)
