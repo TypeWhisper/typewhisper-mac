@@ -2412,7 +2412,7 @@ final class DictationViewModel: ObservableObject {
             let finalizationTask = stopFinalizationTask
             finalizationTask?.cancel()
             let previousCleanup = recordingCleanupTask
-            recordingCleanupTask = dictationFocusTask { [self] in
+            recordingCleanupTask = dictationFocusTask {
                 await previousCleanup?.value
                 await finalizationTask?.value
             }
