@@ -210,7 +210,7 @@
       "author": "TypeWhisper",
       "description": "Local Qwen3-ASR speech-to-text powered by MLX on Apple Silicon. 30 languages plus Chinese dialect coverage, no API key required.",
       "category": "transcription",
-      "downloadCount": 6669,
+      "downloadCount": 6685,
       "descriptions": {
         "de": "Lokale Qwen3-ASR-Spracherkennung mit MLX auf Apple Silicon. 30 Sprachen plus chinesische Dialektabdeckung, kein API-Key n\u00f6tig.",
         "es": "Voz a texto local con Qwen3-ASR y MLX en Apple Silicon. 30 idiomas m\u00e1s dialectos del chino, no necesita clave de API.",
@@ -229,7 +229,7 @@
           "supportedArchitectures": [
             "arm64"
           ],
-          "downloadCount": 423
+          "downloadCount": 439
         },
         {
           "version": "1.3.0",
@@ -414,7 +414,7 @@
       "author": "TypeWhisper",
       "description": "Local speech-to-text powered by NVIDIA Parakeet TDT. Fast and accurate, 25 languages.",
       "category": "transcription",
-      "downloadCount": 46486,
+      "downloadCount": 46557,
       "descriptions": {
         "de": "Lokale Spracherkennung mit NVIDIA Parakeet TDT. Schnell und pr\u00e4zise, 25 Sprachen.",
         "es": "Voz a texto local con NVIDIA Parakeet TDT. R\u00e1pido y preciso, 25 idiomas.",
@@ -435,7 +435,7 @@
           "supportedArchitectures": [
             "arm64"
           ],
-          "downloadCount": 1322
+          "downloadCount": 1392
         },
         {
           "version": "1.8.1",
@@ -481,7 +481,7 @@
       "author": "TypeWhisper",
       "description": "Local speech-to-text powered by WhisperKit. 6 model sizes, 99 languages, streaming support.",
       "category": "transcription",
-      "downloadCount": 17867,
+      "downloadCount": 17894,
       "descriptions": {
         "de": "Lokale Spracherkennung mit WhisperKit. 6 Modellgr\u00f6\u00dfen, 99 Sprachen, Streaming-Unterst\u00fctzung.",
         "es": "Voz a texto local con WhisperKit. 6 tama\u00f1os de modelo, 99 idiomas y transcripci\u00f3n en tiempo real.",
@@ -502,7 +502,7 @@
           "supportedArchitectures": [
             "arm64"
           ],
-          "downloadCount": 60
+          "downloadCount": 83
         }
       ]
     }
