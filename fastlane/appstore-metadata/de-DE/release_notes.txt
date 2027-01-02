@@ -1,6 +1,9 @@
 TypeWhisper 1.9 beantwortet Fragen zu deinem Verlauf, zeigt Live-Untertitel für Anrufe und Videos, bringt Cohere Transcribe 2 und neue Cloud-Engines und synchronisiert API-Schlüssel mit TypeWhisper auf iPhone und iPad.
 
 • Geändert: TypeWhisper fragt nicht mehr nach den Bedienungshilfen. Beim Stoppen liegt dein Diktat in der Zwischenablage, und du fügst es mit ⌘V ein. Mit Premium landet es direkt im Textfeld, in Apps, die macOS-Dienste unterstützen. Markierten Text kopierst du zuerst, wenn du ihn bearbeiten willst. Auto-Enter entfällt.
+• Menüleiste: Sieh dein nächstes Meeting (Premium), tritt dem Anruf bei und nimm ihn in einem Schritt auf.
+• Wörterbuch: Mehrere Einträge auf einmal auswählen und löschen. Deine Korrekturen gelten jetzt auch für Recorder-Transkripte.
+• Aus „um acht Uhr dreißig“ wird „um 8:30 Uhr“. Apple Speech transkribiert lange Dateien vollständig.
 • Fragen zum Verlauf (Premium): Frag nach deinen Diktaten und Recorder-Transkripten, in einem Fenster, das du mit einem eigenen Kurzbefehl oder über die Menüleiste öffnest. Antworten nennen die Aufnahmen, aus denen sie stammen, und im Verlauf kannst du gezielt zu einer Aufnahme oder einer Auswahl fragen.
 • Cohere Transcribe (Premium) transkribiert auf deinem Mac mit der eigenen TypeWhisper-Engine für Cohere Transcribe 2 und 2 Nano. Benötigt Apple Silicon und macOS 26. Cohere Transcribe (Local) ist kostenlos dabei und nutzt dieselben Modelle auf Macs mit Apple Silicon.
 • Live-Untertitel zeigen, was andere in einem Anruf oder Video sagen, ab macOS 15 auch in deine Sprache übersetzt.
