@@ -322,7 +322,8 @@ private struct ModuleHotkeyActionRecorder: View {
                     title: action.title,
                     subtitle: action.subtitle,
                     onRecord: { hotkey in record(hotkey) },
-                    onClear: { save([]) }
+                    onClear: { save([]) },
+                    fnF5Conflict: { candidate in replacementHasFnF5Conflict(candidate) }
                 )
             } else {
                 HStack(alignment: .center, spacing: 12) {
@@ -344,7 +345,8 @@ private struct ModuleHotkeyActionRecorder: View {
                                 presentation: .compactChip,
                                 onRecord: { newHotkey in record(newHotkey, replacing: hotkey) },
                                 onClear: { save(hotkeyService.hotkeys(forModuleAction: action.id).filter { $0 != hotkey }) },
-                                hotkey: hotkey
+                                hotkey: hotkey,
+                                fnF5Conflict: { candidate in replacementHasFnF5Conflict(candidate, replacing: hotkey) }
                             )
                         }
 
@@ -353,7 +355,8 @@ private struct ModuleHotkeyActionRecorder: View {
                             title: localizedAppText("Add Shortcut", de: "Shortcut hinzufügen"),
                             presentation: .iconButton(systemName: "plus.circle"),
                             onRecord: { hotkey in record(hotkey) },
-                            onClear: {}
+                            onClear: {},
+                            fnF5Conflict: { candidate in replacementHasFnF5Conflict(candidate) }
                         )
                     }
                 }
@@ -361,17 +364,28 @@ private struct ModuleHotkeyActionRecorder: View {
         }
     }
 
-    private func record(_ hotkey: UnifiedHotkey, replacing existingHotkey: UnifiedHotkey? = nil) {
+    private func replacementHasFnF5Conflict(_ hotkey: UnifiedHotkey, replacing existingHotkey: UnifiedHotkey? = nil) -> Bool {
+        guard let hotkeys = proposedHotkeys(recording: hotkey, replacing: existingHotkey) else { return false }
+        return hotkeyService.fnF5Conflict(setting: hotkeys, forModuleAction: action.id)
+    }
+
+    private func proposedHotkeys(recording hotkey: UnifiedHotkey, replacing existingHotkey: UnifiedHotkey?) -> [UnifiedHotkey]? {
         // A workflow keeps its shortcut, as in the workflow editor.
-        guard hotkeyService.isHotkeyAssignedToWorkflow(hotkey, excludingWorkflowId: nil) == nil else { return }
+        guard hotkeyService.isHotkeyAssignedToWorkflow(hotkey, excludingWorkflowId: nil) == nil else { return nil }
         var hotkeys = hotkeyService.hotkeys(forModuleAction: action.id)
         if let existingHotkey, let index = hotkeys.firstIndex(of: existingHotkey) {
             hotkeys[index] = hotkey
             hotkeys = hotkeys.enumerated().filter { $0.offset == index || !$0.element.conflicts(with: hotkey) }.map(\.element)
         } else {
-            guard !hotkeys.contains(where: { $0.conflicts(with: hotkey) }) else { return }
+            guard !hotkeys.contains(where: { $0.conflicts(with: hotkey) }) else { return nil }
             hotkeys.append(hotkey)
         }
+        return hotkeys
+    }
+
+    private func record(_ hotkey: UnifiedHotkey, replacing existingHotkey: UnifiedHotkey? = nil) {
+        guard let hotkeys = proposedHotkeys(recording: hotkey, replacing: existingHotkey),
+              !hotkeyService.fnF5Conflict(setting: hotkeys, forModuleAction: action.id) else { return }
         // A slot that has the shortcut gives it up; another module action does so in `save`.
         if let conflict = dictation.isHotkeyAssigned(hotkey, excluding: .moduleAction) {
             dictation.removeConflictingHotkey(hotkey, for: conflict)

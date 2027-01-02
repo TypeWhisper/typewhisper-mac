@@ -16,20 +16,33 @@ enum SiriMenuButton {
     // AXUIElement is immutable in our code; AX calls are performed on the serial queue.
     private struct Target: @unchecked Sendable { let element: AXUIElement }
 
+    /// This clock starts when output is safe and activation is requested, not at
+    /// the beginning of a long hold that may legitimately wait for transcription.
+    struct ActivationWindow: Sendable {
+        let startedAt: UInt64
+
+        func isCurrent(now: UInt64 = DispatchTime.now().uptimeNanoseconds) -> Bool {
+            now >= startedAt && now - startedAt <= 1_000_000_000
+        }
+    }
+
     static func activateIfAvailable(whileAllowed: @escaping @MainActor @Sendable () -> Bool) {
+        let window = ActivationWindow(startedAt: DispatchTime.now().uptimeNanoseconds)
+        let allowed: @MainActor @Sendable () -> Bool = { window.isCurrent() && whileAllowed() }
         queue.async {
-            guard let target = findMenuButton() else { return }
+            guard window.isCurrent(), let target = findMenuButton(within: window), window.isCurrent() else { return }
             DispatchQueue.main.async {
+                guard allowed() else { return }
                 let monitor = SiriPanelMonitor.shared
-                monitor.confirmPresentationIfIdle(whileAllowed: whileAllowed) { token in
+                monitor.confirmPresentationIfIdle(whileAllowed: allowed) { token in
                     guard let token else { return }
                     queue.async {
                         // Menu lookup and AX confirmation are asynchronous. Recheck
                         // the gesture and its exclusive presentation token just
                         // before the single AXPress.
                         guard DispatchQueue.main.sync(execute: {
-                            whileAllowed() && monitor.permitsPresentationDispatch(token)
-                        }) else {
+                            allowed() && monitor.permitsPresentationDispatch(token)
+                        }), window.isCurrent() else {
                             DispatchQueue.main.async { monitor.finishedPresentation(token, result: .failure) }
                             return
                         }
@@ -60,21 +73,26 @@ enum SiriMenuButton {
         id == "com.apple.Siri" && path == "/System/Library/CoreServices/Siri.app"
     }
 
-    private static func findMenuButton() -> Target? {
+    private static func findMenuButton(within window: ActivationWindow) -> Target? {
         // Do not request permission on a key press, inspect unrelated applications,
         // alter the user's menu bar, or launch an app as a fallback.
         guard AXIsProcessTrusted() else { return nil }
         var found: Target?
         for id in hosts.keys {
             for host in NSRunningApplication.runningApplications(withBundleIdentifier: id) {
+                guard window.isCurrent() else { return nil }
                 guard isSystemHost(id: host.bundleIdentifier, path: host.bundleURL?.standardizedFileURL.path) else { continue }
                 let application = AXUIElementCreateApplication(host.processIdentifier)
                 AXUIElementSetMessagingTimeout(application, 0.15)
                 guard let extra = attribute(application, kAXExtrasMenuBarAttribute),
                       CFGetTypeID(extra) == AXUIElementGetTypeID() else { continue }
                 let menu = unsafeDowncast(extra, to: AXUIElement.self)
+                AXUIElementSetMessagingTimeout(menu, 0.15)
+                guard window.isCurrent() else { return nil }
                 guard let children = attribute(menu, kAXChildrenAttribute) as? [AXUIElement] else { continue }
                 for child in children {
+                    guard window.isCurrent() else { return nil }
+                    AXUIElementSetMessagingTimeout(child, 0.15)
                     guard attribute(child, kAXRoleAttribute) as? String == kAXMenuBarItemRole else { continue }
                     let title = attribute(child, kAXTitleAttribute) as? String
                     let description = attribute(child, kAXDescriptionAttribute) as? String
@@ -91,12 +109,11 @@ enum SiriMenuButton {
                                           actions: actions as? [String] ?? []) else { continue }
                     // If the system reports two distinct matching menu items, do not guess.
                     if let found, !CFEqual(found.element, child) { return nil }
-                    AXUIElementSetMessagingTimeout(child, 0.15)
                     found = Target(element: child)
                 }
             }
         }
-        return found
+        return window.isCurrent() ? found : nil
     }
 
     private static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {

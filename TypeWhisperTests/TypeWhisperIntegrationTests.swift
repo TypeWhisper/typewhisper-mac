@@ -9418,6 +9418,56 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(attributed.string, "See release notes and build 1.4.")
     }
 
+#if !APPSTORE
+    @MainActor
+    func testRestoreOnlyReadableVerificationProtectsFocusButNotClipboardRestoreGracePeriod() async throws {
+        let harness = ClipboardRestoreHarness(verifiesPaste: true)
+        let service = harness.service
+        service.pendingPasteSettleWindow = .zero
+        service.verifiedRestoreGraceDelay = .seconds(60)
+        var field = ""
+        service.focusedTextStateOverride = { _ in
+            (value: field, selectedText: nil, selectedRange: NSRange(location: field.utf16.count, length: 0))
+        }
+        let result = try await service.insertText("Hello", preserveClipboard: true, outputFormat: "rtf")
+
+        XCTAssertEqual(result, .pasted(verification: .notAwaited))
+        XCTAssertFalse(service.hasUnsettledPaste, "The generic clipboard window has already expired.")
+        XCTAssertTrue(service.hasPasteAwaitingSafeFocus, "Restore-only verification still protects the target field.")
+
+        field = "Hello"
+        let verification = await service.waitForPendingPasteVerification()
+        XCTAssertEqual(verification, .verified)
+        XCTAssertFalse(service.hasPasteAwaitingSafeFocus)
+        XCTAssertTrue(service.hasPendingClipboardRestore, "Changing focus need not wait for the clipboard restore delay.")
+        service.flushPendingClipboardRestore()
+    }
+
+    @MainActor
+    func testRestoreOnlyFailedReadableVerificationVetoesOldGestureButNotNewOne() async throws {
+        let harness = ClipboardRestoreHarness(verifiesPaste: true)
+        let service = harness.service
+        service.pendingPasteSettleWindow = .zero
+        service.defaultPasteFallbackRestoreDelay = .seconds(60)
+        service.richTextPasteFallbackRestoreDelay = .seconds(60)
+        service.focusedTextStateOverride = { _ in
+            (value: "", selectedText: nil, selectedRange: NSRange(location: 0, length: 0))
+        }
+        service.accessibilityRoleOverride = { _ in "AXTextArea" }
+        service.accessibilityParentOverride = { _ in nil }
+        let gestureStart = DispatchTime.now().uptimeNanoseconds
+        _ = try await service.insertText("Hello", preserveClipboard: true, outputFormat: "rtf")
+        XCTAssertTrue(service.hasPasteAwaitingSafeFocus)
+        let verification = try XCTUnwrap(service.pendingClipboardRestoreTasks()).verification
+        let result = await verification.value
+        XCTAssertNotEqual(result, .verified)
+        XCTAssertFalse(service.hasPasteAwaitingSafeFocus)
+        XCTAssertTrue(service.readablePasteFailed(since: gestureStart))
+        XCTAssertFalse(service.readablePasteFailed(since: DispatchTime.now().uptimeNanoseconds + 1))
+        service.flushPendingClipboardRestore()
+    }
+#endif
+
     @MainActor
     func testRTFPreserveClipboardUsesPasteboardInsteadOfPlainAccessibilityInsertion() async throws {
         let service = TextInsertionService()
@@ -10324,6 +10374,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         await fulfillment(of: [siri], timeout: 4.0)
         XCTAssertEqual(probe.actions, ["capture", "paste", "enter", "siri"])
         XCTAssertEqual(pasteboard.string(forType: .string), "Ready to send")
+        await vm.testingWaitForPostInsertionPersistence()
         XCTAssertEqual(vm.apiDictationSession(id: sessionID)?.status, .completed)
         let recheckBeforeAXPress = try XCTUnwrap(delayedAXEligibility.withLock { $0 })
         XCTAssertTrue(recheckBeforeAXPress())
@@ -10541,16 +10592,23 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         insertion.focusedTextStateOverride = { _ in
             (value: targetText, selectedText: nil, selectedRange: NSRange(location: targetText.utf16.count, length: 0))
         }
-        insertion.pendingPasteSettleWindow = .milliseconds(300)
+        // The released case needs the generic settle window to be expired
+        // without relying on a narrow sleep interval before the verifier finishes.
+        insertion.pendingPasteSettleWindow = outcome == .released ? .zero : .milliseconds(300)
         insertion.pasteVerificationAttempts = 20
         insertion.pasteVerificationPollingDelay = .milliseconds(50)
+        let deliverPaste = {
+            if !lostFocus, outcome != .missedField { targetText = pasteboard.string(forType: .string) ?? "" }
+            probe.append("target-read")
+            delayedRead.fulfill()
+        }
         insertion.pasteSimulatorOverride = {
             probe.append("paste")
             posted.fulfill()
-            DispatchQueue.main.asyncAfter(deadline: .now() + (outcome == .unreadableTerminal ? 0.1 : 0.4)) {
-                if !lostFocus, outcome != .missedField { targetText = pasteboard.string(forType: .string) ?? "" }
-                probe.append("target-read")
-                delayedRead.fulfill()
+            if outcome != .released {
+                DispatchQueue.main.asyncAfter(deadline: .now() + (outcome == .unreadableTerminal ? 0.1 : 0.4)) {
+                    deliverPaste()
+                }
             }
         }
         insertion.returnSimulatorOverride = { XCTFail("No Return requested.") }
@@ -10591,8 +10649,12 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         await fulfillment(of: [posted], timeout: 4)
         let up = try makeKeyboardEvent(keyCode: 0xB0, keyDown: false, flags: [])
         if outcome == .released {
-            try await Task.sleep(for: .milliseconds(330))
+            // The generic window is expired; the readable verifier is still
+            // outstanding. Explicitly deliver only after key-up.
+            XCTAssertFalse(insertion.hasUnsettledPaste)
+            XCTAssertTrue(insertion.hasPasteAwaitingSafeFocus)
             _ = hotkeys.processEventForTesting(up, source: .eventTap)
+            deliverPaste()
         }
         await fulfillment(of: [delayedRead], timeout: 4)
         if outcome == .missedField {
@@ -24917,6 +24979,35 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     }
 
     @MainActor
+    func testModuleReplacementFnF5ValidationUsesEffectiveOwner() throws {
+        try withCleanHotkeyDefaults {
+            let service = microphoneKeyService(), action = UUID().uuidString
+            let key = HotkeyService.moduleActionDefaultsKey(for: action)
+            defer {
+                UserDefaults.standard.removeObject(forKey: key)
+                service.suspendMonitoring()
+            }
+            UserDefaults.standard.set(try JSONEncoder().encode([fnHotkey()]), forKey: key)
+            service.setHotkeyForTesting(fnHotkey(), for: .hybrid)
+            service.registerModuleHotkeyActions([action])
+            XCTAssertEqual(service.hotkeys(forModuleAction: action), [fnHotkey()])
+            XCTAssertNil(service.moduleAction(assignedTo: fnHotkey()))
+            let replacement = [UnifiedHotkey.microphoneKey]
+            XCTAssertTrue(service.fnF5Conflict(setting: replacement, forModuleAction: action))
+            service.setHotkeys(replacement, forModuleAction: action)
+            XCTAssertEqual(service.hotkeys(forModuleAction: action), [fnHotkey()])
+            XCTAssertEqual(service.hotkeys(for: .hybrid), [fnHotkey()])
+
+            service.setHotkeysForTesting([], for: .hybrid)
+            service.registerModuleHotkeyActions([action])
+            XCTAssertEqual(service.moduleAction(assignedTo: fnHotkey()), action)
+            XCTAssertFalse(service.fnF5Conflict(setting: replacement, forModuleAction: action))
+            service.setHotkeys(replacement, forModuleAction: action)
+            XCTAssertEqual(service.hotkeys(forModuleAction: action), replacement)
+        }
+    }
+
+    @MainActor
     func testImportedFnAndMicrophoneBindingsPreserveF5WithoutRewritingPreferences() async throws {
         let service = microphoneKeyService()
         defer { service.suspendMonitoring() }
@@ -26205,6 +26296,104 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
             await drainMicrophoneKeyActions()
             XCTAssertEqual(actions, 0, interruption)
         }
+    }
+
+    @MainActor
+    func testConsumedFeedbackEscapeInterruptsMicrophoneHold() throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        service.microphoneKeyHoldForSiri = true
+        service.closesFeedbackOnEscape = { true }
+        service.refreshFeedbackEscape()
+        var actions: [String] = []
+        service.onMicrophoneKeySiriHold = { actions.append("siri") }
+        service.onDictationStart = { _ in actions.append("dictation") }
+        service.onCloseFeedbackPressed = { actions.append("close") }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true, at: -1)))
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(53, down: true, at: -0.8)))
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(53, down: false, at: -0.7)))
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: false, at: -0.2)))
+        runMainQueue()
+        XCTAssertEqual(actions, ["close"])
+
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true, at: -0.1)))
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: false)))
+        runMainQueue()
+        XCTAssertEqual(actions, ["close", "dictation"], "A new gesture still works.")
+    }
+
+    @MainActor
+    func testQueuedInterruptionDoesNotEraseLaterPhysicalPress() async throws {
+        let service = microphoneKeyService()
+        defer { service.suspendMonitoring() }
+        service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+        service.microphoneKeyHoldForSiri = true
+        var holds = 0
+        let requested = expectation(description: "The second physical hold fires before release")
+        service.onMicrophoneKeySiriHold = { holds += 1; requested.fulfill() }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true, at: -1)))
+        _ = service.decideEventTapEventForTesting(try tapModifier(56, flags: .maskShift, at: -0.9))
+        _ = service.decideEventTapEventForTesting(try tapModifier(56, flags: [], at: -0.8))
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: false, at: -0.7)))
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true, at: -0.6)))
+        // Both press timestamps were observed before the main queue processes the earlier chord.
+        await fulfillment(of: [requested], timeout: 3)
+        XCTAssertEqual(holds, 1, "The newer hold fires before its release.")
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: false)))
+        runMainQueue()
+        XCTAssertEqual(holds, 1)
+    }
+
+    @MainActor
+    func testExpiredMicrophoneGesturesDoNotBecomeFreshDictationTaps() throws {
+        for (down, up) in [(-12.0, -11.35), (-12.0, -11.96), (-10.3, -9.65)] {
+            let service = microphoneKeyService()
+            defer { service.suspendMonitoring() }
+            service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+            service.microphoneKeyHoldForSiri = true
+            var actions: [String] = []
+            service.onMicrophoneKeySiriHold = { actions.append("siri") }
+            service.onDictationStart = { _ in actions.append("dictation") }
+            XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true, at: down)))
+            XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: false, at: up)))
+            runMainQueue()
+            XCTAssertTrue(actions.isEmpty, "A stale gesture must not be re-timed into a fresh press.")
+            XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true, at: -0.1)))
+            XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: false)))
+            runMainQueue()
+            XCTAssertEqual(actions, ["dictation"])
+        }
+    }
+
+    @MainActor
+    func testSessionChangeRejectsAlreadyQueuedMicrophoneGestures() throws {
+        for holdDuration in [0.04, 0.675] {
+            let service = microphoneKeyService()
+            defer { service.suspendMonitoring() }
+            service.setHotkeyForTesting(.microphoneKey, for: .toggle)
+            service.microphoneKeyHoldForSiri = true
+            var actions: [String] = []
+            service.onMicrophoneKeySiriHold = { actions.append("siri") }
+            service.onDictationStart = { _ in actions.append("dictation") }
+            service.onDictationStop = { actions.append("stop") }
+            XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true, at: -holdDuration - 0.1)))
+            XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: false, at: -0.1)))
+            service.invalidateMicrophoneSiriGestureForSessionChange()
+            // The new session may already have its own tap queued before main resumes.
+            XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: true)))
+            XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0xB0, down: false)))
+            runMainQueue()
+            XCTAssertEqual(actions, ["dictation"], "Only the new session's gesture may be dispatched.")
+        }
+    }
+
+    func testSiriMenuActivationDeadlineIncludesDiscoveryAndDispatchDelay() {
+        let request = SiriMenuButton.ActivationWindow(startedAt: 10_000_000_000)
+        XCTAssertTrue(request.isCurrent(now: 10_000_000_000))
+        XCTAssertTrue(request.isCurrent(now: 10_900_000_000))
+        XCTAssertFalse(request.isCurrent(now: 11_000_000_001))
+        XCTAssertFalse(request.isCurrent(now: 9_999_999_999))
     }
 
     @MainActor

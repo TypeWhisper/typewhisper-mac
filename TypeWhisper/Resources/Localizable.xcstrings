@@ -93097,6 +93097,12 @@
     },
     "Input Monitoring" : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingabeüberwachung"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",

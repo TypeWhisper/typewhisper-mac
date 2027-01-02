@@ -1129,6 +1129,14 @@ final class TextInsertionService {
         return failedAt >= gestureStart
     }
 
+    private func finishReadablePasteVerification(id: UUID, state: PasteVerificationState, result: PasteVerification) {
+        guard pendingPaste?.id == id else { return }
+        if state.focusedTextState?.hasReadableText == true, result != .verified {
+            pendingPaste?.readableVerificationFailedAt = DispatchTime.now().uptimeNanoseconds
+        }
+        pendingPaste?.deferredVerificationPending = false
+    }
+
     func settlePendingPasteBeforeFocusChange(while stillNeeded: @MainActor () -> Bool) async throws {
         let checkInterval = min(pasteVerificationPollingDelay, .milliseconds(5))
         while hasPasteAwaitingSafeFocus {
@@ -1231,6 +1239,9 @@ final class TextInsertionService {
             } else {
                 verification = await waitForPasteVerification(using: verificationState)
                 logPasteVerification(verification, bundleId: bundleId)
+#if !APPSTORE
+                finishReadablePasteVerification(id: id, state: verificationState, result: verification)
+#endif
             }
             if verification == .verified {
                 markPasteVerified(id: id)
@@ -2090,7 +2101,11 @@ final class TextInsertionService {
         let pastedAt = ContinuousClock.now
         pendingPaste = PendingPaste(id: pasteID, pastedAt: pastedAt)
 #if !APPSTORE
+        // Clipboard restoration can own the only readable-field verification.
+        // Keep Siri's focus gate active even when the caller returned immediately.
         pendingPaste?.deferredVerificationPending = defersVerification
+            || (preserveClipboard && !verifiesBeforeReturning
+                && pasteVerificationState?.focusedTextState?.hasReadableText == true)
 #endif
         if holdsAccessibilityVerification {
             // Insertions waiting for this one settle the paste before they continue.
@@ -2109,13 +2124,7 @@ final class TextInsertionService {
                     markPasteVerified(id: pasteID)
                 }
 #if !APPSTORE
-                if pendingPaste?.id == pasteID {
-                    if pasteVerificationState.focusedTextState?.hasReadableText == true,
-                       verification != .verified {
-                        pendingPaste?.readableVerificationFailedAt = DispatchTime.now().uptimeNanoseconds
-                    }
-                    pendingPaste?.deferredVerificationPending = false
-                }
+                finishReadablePasteVerification(id: pasteID, state: pasteVerificationState, result: verification)
 #endif
                 return verification
             }
